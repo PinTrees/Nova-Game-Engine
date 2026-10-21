@@ -1,6 +1,15 @@
 # NOVA Claude 작업 상태
 
-- 갱신 시각: 2026년 10월 22일 — **안드로이드 빌드 복구** (사용자 지시: "안드로이드 빌드 복구 … MuMu 에서 Input System 과 차 고침도 확인")
+- 갱신 시각: 2026년 10월 22일 — **OpenGL 편집기 시작 306 초 → 3.9 초** (사용자 지시: "Fix 5-minute OpenGL editor startup (lilToon.fx)")
+  - 원인 (Editor.log 에 단계별 시간을 적어 찾음): `GLDevice::LoadEffect` 의 그림자 (비교) 샘플러 찾기 — 샘플러마다 `std::regex` 로 모든 pass · 단계의 GLSL 을 훑었다.
+    32 · lilToon (GLSL 4 MB, 23 · 25 pass) 이 Debug 에서 하나에 135 · 146 초 (드라이버 컴파일 + 링크는 0.15 초 — 드라이버 캐시가 맞는다). `nova open --timeout 300` 을 넘겨 검사 편집기가 준비되지 않았다
+  - 고침 (`Source/Graphics/OpenGL/GLRhi.cpp`): 모든 단계의 `uniform [정밀도] sampler…Shadow 이름[배열]` 을 한 번 훑어 이름 → 종류 표 (안드로이드 GLESRhi 와 같은 방법, 처음 선언한 pass 의 것 = 예전과 같다). lilToon 146 694 → 562 ms (찾기 6 ms).
+    1 초 넘는 효과는 `[Shader] slow OpenGL effect …` 로 단계별 시간 (변환 · 컴파일 · 링크 · 찾기) 을 남긴다 (`[OpenGL]` 은 경고 — render 검사가 센다)
+  - 확인: GLSL 캐시 39 효과에서 예전 정규식과 새 훑기의 결과 (이름 · 종류) 가 모두 같음 (스크래치 파이썬 비교), 숨긴 OpenGL 편집기 CLI 준비 3.9 초.
+    virtualtexture · render · deferred · occlusiongl · vfxgl 45/48 (실패 3: 내 시간 로그가 `[OpenGL]` 이라 "OpenGL log clean" — 고침, VT 그림 2 개는 아래) → 고친 뒤 render · virtualtexture 16/16 (gl VT = DX11 평균 1.29)
+  - 기록만: virtualtexture 그림 비교는 실행마다 2 ~ 3 (평균) 흔들린다 — DX11 끼리도 (VT 를 안 쓰는 Ref 그림도 DX12 3.37) 다르다, 한계 3.0 에 가까워 가끔 실패한다 (TAA 지터 · 가는 격자 무늬로 보임, 이번 변경과 무관 — DX11 은 바꾼 코드를 지나지 않는다). `13. VecAdd.fx` 의 SPIRV-Cross 오류는 예전부터 (검사도 뺀다)
+  - 다른 담당자: Source/Graphics/OpenGL/GLRhi.cpp
+- 이전: 2026년 10월 22일 — **안드로이드 빌드 복구** (사용자 지시: "안드로이드 빌드 복구 … MuMu 에서 Input System 과 차 고침도 확인")
   - 깨진 곳 (10-06 뒤 작업들): 컴파일 8 파일 + 링크 14 기호. 고침:
     - `Android/CMakeLists.txt`: libwebp 디코더 (`webpdec` — Windows 와 같은 소스, ImageIO 의 .webp), 포함 경로에 `Source/Graphics/DX12` (EditorApp 의 D3D12Tools.h)
     - `Android/Include/WinCompat.h`: `CoInitializeEx` · `CoUninitialize` · `COINIT_MULTITHREADED` (할 일 없음), `GET_MODULE_HANDLE_EX_FLAG_PIN`

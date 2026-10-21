@@ -5,7 +5,9 @@
 #include "GLState.h"
 #include "GLContext.h"
 #include "GLShared.h"
-#include <regex>
+#include <chrono>
+#include <sstream>
+#include <unordered_map>
 
 // RHI 의 OpenGL 4.5 구현 (DSA).
 //  - 컨텍스트: 숨은 창 + wglCreateContextAttribsARB(4.5 core). 만든 스레드에서 현재로 둔다
@@ -712,6 +714,11 @@ namespace
 
 	std::unique_ptr<Rhi::Effect> GLDevice::LoadEffect(const std::wstring& fxPath, std::string& error)
 	{
+		using Clock = std::chrono::steady_clock;
+		auto Ms = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+		const Clock::time_point t0 = Clock::now();
+		double compileMs = 0.0, linkMs = 0.0;
+		size_t passCount = 0;
 		auto e = std::make_unique<GLEffect>();
 		e->Device = this;
 		if (!ShaderCross::CompileEffect(fxPath, e->Src) || !e->Src.Error.empty())
@@ -719,6 +726,7 @@ namespace
 			error = e->Src.Error.empty() ? "shader conversion failed" : e->Src.Error;
 			return nullptr;
 		}
+		const Clock::time_point tCross = Clock::now();
 		// pass 마다 프로그램 (변환·링크 실패는 그 pass 만 못 쓴다)
 		size_t index = 0;
 		for (const FxParser::Technique& tech : e->Src.Fx.Techniques)
@@ -739,7 +747,9 @@ namespace
 					for (const ShaderCross::StageGlsl& sg : pg.Stages)
 					{
 						std::string err;
+						const Clock::time_point tc = Clock::now();
 						GLuint s = CompileStage(types[(int)sg.StageType], sg.Glsl, err);
+						compileMs += Ms(tc, Clock::now());
 						if (!s)
 						{
 							pp.Error = std::string(FxParser::StageName(sg.StageType)) + " " + sg.Entry + ": GLSL: " + err;
@@ -751,9 +761,11 @@ namespace
 					{
 						pp.Program = glCreateProgram();
 						for (GLuint s : shaders) glAttachShader(pp.Program, s);
+						const Clock::time_point tl = Clock::now();
 						glLinkProgram(pp.Program);
 						GLint ok = 0;
 						glGetProgramiv(pp.Program, GL_LINK_STATUS, &ok);
+						linkMs += Ms(tl, Clock::now());
 						if (!ok)
 						{
 							GLint len = 0;
@@ -782,6 +794,7 @@ namespace
 				if (!pp.Error.empty())
 					EditorLog::Write("OpenGL", "%s %s/%s: %s", wstring_to_string(std::filesystem::path(fxPath).filename().wstring()).c_str(), tech.Name.c_str(), pass.Name.c_str(), pp.Error.c_str());
 				passes.push_back(pp);
+				++passCount;
 			}
 			e->Programs.push_back(std::move(passes));
 		}
@@ -834,30 +847,47 @@ namespace
 		for (const auto& [n, s] : e->Src.Samplers)
 			for (int i = 0; i < s.Count; ++i)
 				e->UnitSamplers[s.Unit + i] = s.Sampler == "nosampler" ? 0 : e->SamplerObjects[s.Sampler];
-		// 그림자(비교) 샘플러 유닛: 변환된 GLSL 의 선언(uniform sampler2DShadow 이름 …)에서 종류를 읽는다
+		// 그림자(비교) 샘플러 유닛: 변환된 GLSL 의 선언 (uniform sampler2DShadow 이름 …) 에서 종류를 읽는다.
+		//  모든 단계의 'uniform sampler…Shadow 이름' 을 한 번 훑는다 (GLES 판과 같이) — 예전: 샘플러마다 std::regex 로 모든 pass 를 훑어
+		//  큰 효과 (32 · lilToon — GLSL 4 MB, 샘플러 수십 개) 가 Debug 에서 하나에 2 분 넘게 걸려 OpenGL 편집기 시작이 5 분이었다
+		const Clock::time_point tScan = Clock::now();
 		e->UnitShadowTarget.assign(units, 0);
+		std::unordered_map<std::string, GLenum> shadowDecl;
+		for (const auto& pass : e->Src.Passes)
+			for (const auto& stage : pass.Stages)
+			{
+				const std::string& g = stage.Glsl;
+				for (size_t at = g.find("uniform "); at != std::string::npos; at = g.find("uniform ", at + 8))
+				{
+					std::istringstream line(g.substr(at, g.find(';', at) - at));
+					std::string word, type, name;
+					line >> word;   // uniform
+					while (line >> word)
+					{
+						if (word.rfind("sampler", 0) == 0) { type = word; line >> name; break; }
+						if (word != "highp" && word != "mediump" && word != "lowp") break;
+					}
+					name = name.substr(0, name.find('['));   // 배열 (g_Shadow[4]) 은 이름만
+					if (type.size() <= 6 || type.compare(type.size() - 6, 6, "Shadow") != 0 || name.empty())
+						continue;
+					const GLenum target = type == "sampler2DArrayShadow" ? GL_TEXTURE_2D_ARRAY : type == "samplerCubeShadow" ? GL_TEXTURE_CUBE_MAP
+						: type == "sampler2DShadow" ? GL_TEXTURE_2D : 0;
+					if (target)
+						shadowDecl.emplace(name, target);   // 처음 선언한 pass 의 것 (예전과 같다)
+				}
+			}
 		for (const auto& [n, s] : e->Src.Samplers)
 		{
-			const std::regex decl("uniform\\s+(sampler\\w*Shadow)\\s+" + n + "\\b");
-			GLenum target = 0;
-			for (const auto& pass : e->Src.Passes)
-			{
-				for (const auto& stage : pass.Stages)
-				{
-					std::smatch m;
-					if (std::regex_search(stage.Glsl, m, decl))
-					{
-						const std::string type = m[1];
-						target = type == "sampler2DArrayShadow" ? GL_TEXTURE_2D_ARRAY : type == "samplerCubeShadow" ? GL_TEXTURE_CUBE_MAP
-							: type == "sampler2DShadow" ? GL_TEXTURE_2D : 0;
-						break;
-					}
-				}
-				if (target) break;
-			}
+			auto it = shadowDecl.find(n);
+			const GLenum target = it != shadowDecl.end() ? it->second : 0;
 			for (int i = 0; target && i < s.Count; ++i)
 				e->UnitShadowTarget[s.Unit + i] = target;
 		}
+		const Clock::time_point tEnd = Clock::now();
+		if (Ms(t0, tEnd) > 1000.0)   // 1 초 넘는 효과만 (어디에 시간이 드는지 — GLSL 변환 · 드라이버 컴파일 · 링크 · 선언 찾기). [OpenGL] 은 경고 (render 검사가 센다)
+			EditorLog::Write("Shader", "slow OpenGL effect %s: %zu passes, %.0f ms (cross %.0f, compile %.0f, link %.0f, shadow-sampler scan %.0f, other %.0f)",
+				wstring_to_string(std::filesystem::path(fxPath).filename().wstring()).c_str(), passCount, Ms(t0, tEnd), Ms(t0, tCross), compileMs, linkMs,
+				Ms(tScan, tEnd), Ms(tCross, tScan) - compileMs - linkMs);
 		return e;
 	}
 
