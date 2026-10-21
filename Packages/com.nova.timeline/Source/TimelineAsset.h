@@ -20,7 +20,7 @@ struct TimelineClip
 	std::string Asset;              // Animation · Audio: 파일 경로
 	int ClipIndex = 0;              // Animation: 파일 안 클립 번호
 	bool Loop = false;              // Animation: 클립보다 길면 되풀이
-	uint64_t Object = 0;            // Cinemachine: 켤 카메라 오브젝트 (fileID — 씬 오브젝트라 디렉터의 references 에도 같이 둔다)
+	uint64 Object = 0;              // Cinemachine: 켤 카메라 오브젝트 (fileID — 씬 오브젝트라 디렉터의 references 에도 같이 둔다)
 	double End() const { return Start + Duration; }
 };
 

@@ -38,6 +38,12 @@ add_library(meshoptimizer STATIC ${MESHOPT_SOURCES})
 target_include_directories(meshoptimizer PUBLIC "${ROOT}/ThirdParty/meshoptimizer")
 target_compile_options(meshoptimizer PRIVATE -w)
 
+# WebP 디코더: libwebp (Windows 빌드와 같은 소스 · 디코더만) — 엔진 이미지 읽기 (ImageIO) 가 .webp 를 푼다
+file(GLOB WEBPDEC_SOURCES "${ROOT}/ThirdParty/libwebp/src/dec/*.c" "${ROOT}/ThirdParty/libwebp/src/dsp/*.c" "${ROOT}/ThirdParty/libwebp/src/utils/*.c")
+add_library(webpdec STATIC ${WEBPDEC_SOURCES})
+target_include_directories(webpdec PUBLIC "${ROOT}/ThirdParty/libwebp" "${ROOT}/ThirdParty/libwebp/src")
+target_compile_options(webpdec PRIVATE -w)
+
 # ImGui 코어만 (dx11 · win32 백엔드 없음) — 컴포넌트의 Inspector 코드가 링크되도록. 플레이어는 그리지 않는다
 file(GLOB IMGUI_SOURCES "${ROOT}/Source/ThirdParty/ImGui/imgui*.cpp" "${ROOT}/Source/ThirdParty/ImGui/ImGuiNodeEditor/*.cpp")
 list(FILTER IMGUI_SOURCES EXCLUDE REGEX "imgui_impl_")
@@ -87,7 +93,7 @@ add_library(nova_engine STATIC
 set(MODULE_DIRS Source Source/Core Source/Math Source/Graphics Source/Graphics/Common Source/Physics2D Source/ShaderGraph Source/Graphics/DX11
     Source/Graphics/OpenGL Source/Graphics/RHI Source/Animation Source/Physics Source/Scene Source/Terrain Source/PCG Source/Water Source/Audio
     Source/Scripting Source/UI Source/Build Source/Effects Source/Editor Source/Editor/Windows Source/Editor/Dialogs Source/Editor/NodeEditor
-    Source/ThirdParty/ImGui Source/ThirdParty/ImGui/ImGuiNodeEditor Source/Platform Source/Graphics/ShaderCross Source/Packages Source/Graphics/Vulkan)
+    Source/ThirdParty/ImGui Source/ThirdParty/ImGui/ImGuiNodeEditor Source/Platform Source/Graphics/ShaderCross Source/Packages Source/Graphics/Vulkan Source/Graphics/DX12)
 list(TRANSFORM MODULE_DIRS PREPEND "${ROOT}/")
 target_include_directories(nova_engine PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Include"
@@ -104,7 +110,7 @@ target_compile_definitions(nova_engine PRIVATE NOVA_ENGINE_BUILD)
 target_compile_options(nova_engine PUBLIC -fexceptions -frtti -Wno-unused-parameter -Wno-unknown-pragmas -Wno-switch -Wno-deprecated-declarations
     -Wno-nonportable-include-path -Wno-microsoft-include -Wno-defaulted-function-deleted -Wno-invalid-offsetof -Wno-macro-redefined
     -Wno-format-security -Wno-error=format-security)
-target_link_libraries(nova_engine PUBLIC Jolt box2d imgui meshoptimizer)
+target_link_libraries(nova_engine PUBLIC Jolt box2d imgui meshoptimizer webpdec)
 
 # ---- 공식 패키지 (Packages/<이름>/Source): Windows 는 DLL 로 불러오지만 안드로이드는 엔진에 함께 넣는다 (Animator · 카메라 · 내비게이션 …)
 #  패키지마다 같은 이름인 진입점 (NovaPackage_OnLoad 등) 은 패키지 이름을 붙여 바꾸고, 만든 nova_packages.cpp 가 차례로 부른다

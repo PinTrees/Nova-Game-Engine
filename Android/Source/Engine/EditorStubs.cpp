@@ -26,6 +26,10 @@
 #include "VolumeEditor.h"
 #include "WaterEditor.h"
 #include "PlayerRuntime.h"
+#include "MeshPreview.h"
+#include "ScriptFieldGUI.h"
+#include "SplineEditor.h"
+#include "TextureLibrary.h"
 #include <Assimp/Importer.hpp>
 #include <Assimp/scene.h>
 #include <Assimp/material.h>
@@ -94,6 +98,7 @@ ImVec2 SceneViewOverlay::s_Max;
 void SceneViewOverlay::DrawLine(const XMFLOAT3&, const XMFLOAT3&, ImU32, float) {}
 void SceneViewOverlay::DrawFrustum(const XMMATRIX&, float, float, float, ImU32) {}
 void SceneViewOverlay::DrawLightGizmo(const XMFLOAT3&, const XMFLOAT3&, int, bool) {}
+void SceneViewOverlay::DrawAreaLightGizmo(const XMFLOAT3&, const XMFLOAT3&, const XMFLOAT3&, const XMFLOAT3&, bool, bool) {}
 bool SceneViewOverlay::Project(const XMFLOAT3&, ImVec2&) { return false; }
 
 // 에디터 카메라 (렌더 경로가 Scene 뷰를 그릴 때만 쓴다 — 플레이어는 Game 카메라)
@@ -110,7 +115,7 @@ std::wstring EditorUtility::OpenFileDialog(const std::wstring&, const wstring, c
 std::wstring EditorUtility::SaveFileDialog(const std::wstring&, const std::wstring&, const std::wstring&) { return {}; }
 
 namespace LoadingScreen { void SetStatus(const std::wstring&) {} }
-namespace AutoSave { void OnEnterPlay() {} }
+namespace AutoSave { void OnEnterPlay(const std::string*) {} }
 namespace CliServer { void Register(const std::string&, const std::string&, Handler, int, bool) {} void Unregister(const std::string&) {} }
 namespace EditorExtensions
 {
@@ -139,6 +144,7 @@ namespace Undo
 	bool CommittedSceneHash(size_t&) { return false; }
 	void BlockShortcuts() {}
 	void WatchAsset(const std::string&, const std::string&, std::function<std::string()>, std::function<void(const std::string&)>) {}
+	bool CapturePlaySnapshot(std::string&) { return false; }   // Play 직전 씬 JSON — 부른 쪽이 직접 직렬화한다
 }
 namespace TerrainEditor
 {
@@ -225,6 +231,26 @@ namespace CliCommands { void RegisterAll() {} }
 namespace CliServer { void Start() {} }
 namespace ModelPlacement { void RegisterEditor() {} }
 namespace VulkanTools { void RegisterEditor() {} }
+namespace D3D12Tools { void RegisterEditor() {} }
+// Inspector 도우미 (C# 필드 · 스플라인 점) · 메시 미리 보기 (건축물 생성기 창) — 플레이어는 Inspector · 편집기 창을 그리지 않는다
+bool ScriptFieldGUI::Field(const ScriptEngine::FieldInfo&, nlohmann::json&, const std::string&, int) { return false; }
+namespace SplineEditor
+{
+	void InspectorKnots(SplineContainer&) {}
+	void DrawKnots(const SplineContainer&) {}
+}
+namespace MeshPreview
+{
+	bool Target::Ensure(int, int) { return false; }
+	void Render(Target&, const std::vector<Item>&, const View&) {}
+	XMFLOAT4X4 Identity() { XMFLOAT4X4 m; XMStoreFloat4x4(&m, XMMatrixIdentity()); return m; }
+}
+// 텍스처 팩 목록 (프로젝트 Packages 의 catalog.json) — 플레이어에는 패키지 폴더가 없다 (건축물은 절차 재질로)
+namespace TextureLibrary
+{
+	const std::vector<Material>& All() { static const std::vector<Material> none; return none; }
+	const Material* Find(const std::string&) { return nullptr; }
+}
 namespace AndroidTools { void RegisterEditor() {} }
 namespace WebTools { void RegisterEditor() {} }
 namespace LoadingScreen

@@ -76,7 +76,9 @@ namespace DirectX
 
 	enum WIC_FLAGS : unsigned long { WIC_FLAGS_NONE = 0, WIC_FLAGS_FORCE_RGB = 0x8, WIC_FLAGS_IGNORE_SRGB = 0x20, WIC_FLAGS_FORCE_SRGB = 0x40 };
 	enum TGA_FLAGS : unsigned long { TGA_FLAGS_NONE = 0 };
-	enum TEX_COMPRESS_FLAGS : unsigned long { TEX_COMPRESS_DEFAULT = 0, TEX_COMPRESS_PARALLEL = 0x10000000 };
+	enum TEX_COMPRESS_FLAGS : unsigned long { TEX_COMPRESS_DEFAULT = 0, TEX_COMPRESS_BC7_QUICK = 0x100000, TEX_COMPRESS_PARALLEL = 0x10000000 };
+	inline TEX_COMPRESS_FLAGS operator|(TEX_COMPRESS_FLAGS a, TEX_COMPRESS_FLAGS b) { return (TEX_COMPRESS_FLAGS)((unsigned long)a | (unsigned long)b); }
+	inline TEX_COMPRESS_FLAGS& operator|=(TEX_COMPRESS_FLAGS& a, TEX_COMPRESS_FLAGS b) { return a = a | b; }
 	constexpr float TEX_THRESHOLD_DEFAULT = 0.5f;
 	DXGI_FORMAT MakeTypeless(DXGI_FORMAT fmt);
 
@@ -91,8 +93,10 @@ namespace DirectX
 	HRESULT SaveToDDSFile(const Image* images, size_t count, const TexMetadata& meta, DDS_FLAGS flags, const wchar_t* file);
 	HRESULT SaveToDDSFile(const Image* images, size_t count, const TexMetadata& meta, DDS_FLAGS flags, const char* file);
 	HRESULT Resize(const Image& src, size_t width, size_t height, TEX_FILTER_FLAGS filter, ScratchImage& out);
+	HRESULT GenerateMipMaps(const Image& baseImage, TEX_FILTER_FLAGS filter, size_t levels, ScratchImage& out, bool allow1D = false);
 	HRESULT GenerateMipMaps(const Image* images, size_t count, const TexMetadata& meta, TEX_FILTER_FLAGS filter, size_t levels, ScratchImage& out);
 	HRESULT Compress(const Image* images, size_t count, const TexMetadata& meta, DXGI_FORMAT format, TEX_COMPRESS_FLAGS flags, float threshold, ScratchImage& out);
+	HRESULT Decompress(const Image& image, DXGI_FORMAT format, ScratchImage& out);
 	HRESULT Decompress(const Image* images, size_t count, const TexMetadata& meta, DXGI_FORMAT format, ScratchImage& out);
 	HRESULT Convert(const Image& src, DXGI_FORMAT format, TEX_FILTER_FLAGS filter, float threshold, ScratchImage& out);
 	// PNG 저장 (에디터 도구 · 패키지의 그림 내보내기) — 안드로이드에는 인코더가 없어 E_NOTIMPL

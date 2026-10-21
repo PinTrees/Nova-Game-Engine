@@ -440,8 +440,10 @@ namespace DirectX
 	HRESULT SaveToDDSFile(const Image*, size_t, const TexMetadata&, DDS_FLAGS, const wchar_t*) { return E_NOTIMPL; }
 	HRESULT SaveToDDSFile(const Image*, size_t, const TexMetadata&, DDS_FLAGS, const char*) { return E_NOTIMPL; }
 	HRESULT Resize(const Image&, size_t, size_t, TEX_FILTER_FLAGS, ScratchImage& out) { out.Release(); return E_NOTIMPL; }
+	HRESULT GenerateMipMaps(const Image&, TEX_FILTER_FLAGS, size_t, ScratchImage& out, bool) { out.Release(); return E_NOTIMPL; }
 	HRESULT GenerateMipMaps(const Image*, size_t, const TexMetadata&, TEX_FILTER_FLAGS, size_t, ScratchImage& out) { out.Release(); return E_NOTIMPL; }
 	HRESULT Compress(const Image*, size_t, const TexMetadata&, DXGI_FORMAT, TEX_COMPRESS_FLAGS, float, ScratchImage& out) { out.Release(); return E_NOTIMPL; }
+	HRESULT Decompress(const Image&, DXGI_FORMAT, ScratchImage& out) { out.Release(); return E_NOTIMPL; }
 	HRESULT Decompress(const Image*, size_t, const TexMetadata&, DXGI_FORMAT, ScratchImage& out) { out.Release(); return E_NOTIMPL; }
 
 	HRESULT ScratchImage::InitializeFromImage(const Image& src, bool, CP_FLAGS flags)

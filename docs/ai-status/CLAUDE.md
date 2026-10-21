@@ -1,6 +1,20 @@
 # NOVA Claude 작업 상태
 
-- 갱신 시각: 2026년 10월 22일 — **Starter Assets 차 조향 검사 흔들림 고침** (사용자 지시: "Fix flaky Starter Assets car steering test")
+- 갱신 시각: 2026년 10월 22일 — **안드로이드 빌드 복구** (사용자 지시: "안드로이드 빌드 복구 … MuMu 에서 Input System 과 차 고침도 확인")
+  - 깨진 곳 (10-06 뒤 작업들): 컴파일 8 파일 + 링크 14 기호. 고침:
+    - `Android/CMakeLists.txt`: libwebp 디코더 (`webpdec` — Windows 와 같은 소스, ImageIO 의 .webp), 포함 경로에 `Source/Graphics/DX12` (EditorApp 의 D3D12Tools.h)
+    - `Android/Include/WinCompat.h`: `CoInitializeEx` · `CoUninitialize` · `COINIT_MULTITHREADED` (할 일 없음), `GET_MODULE_HANDLE_EX_FLAG_PIN`
+    - `Android/Include/DirectXTex/DirectXTex.h` · `DirectXTexLite.cpp`: 이미지 하나 판 `GenerateMipMaps` · `Decompress` (DirectXTex 와 같은 모양, E_NOTIMPL), `TEX_COMPRESS_BC7_QUICK` · `|` 연산
+    - `Source/Graphics/DX11/VirtualTexturing.cpp`: `src.wstring().c_str()` (안드로이드 path 는 char), `Packages/com.nova.timeline/Source/TimelineAsset.h`: `uint64_t Object` → `uint64` (리눅스는 unsigned long ≠ unsigned long long)
+    - `EditorStubs.cpp`: D3D12Tools · ScriptFieldGUI::Field · SplineEditor · MeshPreview · TextureLibrary (빈 목록) · SceneViewOverlay::DrawAreaLightGizmo · Undo::CapturePlaySnapshot, AutoSave::OnEnterPlay 새 모양. `EngineAndroid.cpp`: EditorLog::Begin/EndThirdParty
+    - `ScriptEngineAndroid.cpp`: **ScriptEngine::InvokeAnimationEvent** (Mono 진입점, 선택) — 기기에서 애니메이션 이벤트 · OnAnimatorIK · Timeline 신호가 C# 으로 간다 (빈 함수로 두지 않음). 웹 판 진입점 표 19 번째 + `Web/Host/Program.cs` (웹은 빌드하지 않음)
+  - 검사 `Tools/tests/android_player.ps1 -Check features` 를 넓힘: 차 조향 (2 초 곧게 → 1.5 초 오른쪽 끝까지, 요 > 15° · 위 축 > 0.9), Input System (코드로 만든 Button · Value 동작 + 가상 Gamepad — WasPressed/ReleasedThisFrame, 왼 스틱 1.00). `features_player_probe.cs` · `Test-PlayerFeatureLog` (웹 검사도 같은 기준)
+    - 빌드 기다리기: 빈 답 (편집기 메인 스레드가 셰이더 내보내기로 바쁨 — 셰이더가 많이 바뀐 뒤 첫 내보내기 4 분) 을 끝으로 보던 것 → 계속 묻는다 (첫 실행은 이것으로 실패)
+  - 확인: NDK 28 x86_64 libnova.so 24 MB, MuMu 13/13 (APK 35 MB, 차 85° 돌고 up 1.00 · 속도 7.5 · 네 바퀴, input=True,True,1.00, 천 · 래그돌 · 밤 · 충돌 없음, Mono 진입점 오류 없음). Windows: NovaEngine · NovaTimeline 빌드, timeline 6/6, virtualtexture 7/8
+    - virtualtexture 의 "gl … = DX11 — capture missing" 은 이번 변경과 무관: OpenGL 편집기 시작이 306 초 (lilToon.fx 하나에 150 초, 나머지 셰이더 150 초) 라 검사 편집기가 준비되기 전에 끝남 — Vulkan · DX12 는 같은 코드로 통과. 따로 고칠 일 (작업 칩)
+  - 남은 것: 안드로이드 셰이더 내보내기의 실패 2/585 pass (이름은 로그에 없음 — 결과 JSON 의 errors), 셰이더 내보내기가 편집기 메인 스레드에서 4 분, arm64 는 빌드하지 않음 (MuMu 만), 웹 플레이어 빌드 (같은 공용 파일 + 메시 단순화 · PCG 목록이 안드로이드와 달라 따로)
+  - 다른 담당자: Android/ (CMakeLists · Include · Source), Source/Graphics/DX11/VirtualTexturing.cpp, Packages/com.nova.timeline/Source/TimelineAsset.h, Web/Host/Program.cs, Tools/tests (android_player · common · features_player_probe)
+- 이전: 2026년 10월 22일 — **Starter Assets 차 조향 검사 흔들림 고침** (사용자 지시: "Fix flaky Starter Assets car steering test")
   - 원인: `WheelCollider::FixedUpdate` 가 바퀴 자리 · 레이캐스트를 GameObject Transform 으로 잡았다. 보간하는 차체의 Transform 은 프레임 끝 `Interpolate()` 에서 한 번만 맞춘다 →
     한 프레임에 스텝이 여럿이면 (느린 프레임, 검사의 `exec` 가 게임 시간을 멈춘 뒤 따라잡는 프레임) 바퀴는 지난 자리에서 땅을 재고 차체는 스텝마다 0.24 m 씩 앞으로 →
     Transform 이 따라잡는 스텝에 서스펜션이 한꺼번에 움직여 범프 스톱 하중이 125 kN 까지 튐 (쉴 때 3.7 kN) → 조향 중이면 차가 두 바퀴로 들려 뒤집힘. 검사는 조향을 `exec` 로 켜서 거의 매번 걸렸다

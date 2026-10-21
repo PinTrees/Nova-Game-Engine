@@ -353,5 +353,9 @@ function Test-PlayerFeatureLog([string[]]$lines, [string]$platform)
     $car = $done -match 'car=(-?[\d.]+),(\d)' -and [double]$Matches[1] -gt 3 -and [int]$Matches[2] -eq 4
     $ragdoll = $done -match 'ragdoll=True,(-?[\d.]+)' -and [double]$Matches[1] -lt 0.5
     $night = $done -match 'night=True,True'
-    return [pscustomobject]@{ Start = $s; Done = $d; StartOk = [bool]$startOk; Cloth = [bool]$cloth; Car = [bool]$car; Ragdoll = [bool]$ragdoll; Night = [bool]$night }
+    # 차 조향: 오른쪽으로 돌고 (요 + 15 도 넘게) 서 있다 (위 축 y > 0.9)
+    $turn = $done -match 'turn=(-?[\d.]+),(-?[\d.]+)' -and [double]$Matches[1] -gt 15 -and [double]$Matches[2] -gt 0.9
+    # Input System: 가상 패드 South → WasPressedThisFrame · 놓으면 WasReleasedThisFrame, 왼 스틱 x 1 → 1
+    $input = $start -match 'input=True,True,(-?[\d.]+)' -and [math]::Abs([double]$Matches[1] - 1.0) -lt 0.01
+    return [pscustomobject]@{ Start = $s; Done = $d; StartOk = [bool]$startOk; Cloth = [bool]$cloth; Car = [bool]$car; Turn = [bool]$turn; Ragdoll = [bool]$ragdoll; Night = [bool]$night; Input = [bool]$input }
 }

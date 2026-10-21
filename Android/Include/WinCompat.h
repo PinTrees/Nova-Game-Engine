@@ -636,7 +636,12 @@ inline int NovaWcsicmp(const char* a, const wchar_t* b)   // std::filesystem::pa
 // 모듈 핸들 (패키지 DLL 이 자기 위치를 찾을 때 — 안드로이드는 패키지를 엔진에 함께 넣어 위치가 없다)
 #define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 0x4
 #define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 0x2
+#define GET_MODULE_HANDLE_EX_FLAG_PIN 0x1
 inline BOOL GetModuleHandleExW(DWORD, LPCWSTR, HMODULE* out) { if (out) *out = nullptr; return FALSE; }
+// COM 스레드 열기 (WIC 디코딩 전에 부른다) — 안드로이드에는 COM 이 없어 할 일이 없다
+#define COINIT_MULTITHREADED 0x0
+inline HRESULT CoInitializeEx(void*, DWORD) { return S_FALSE; }
+inline void CoUninitialize() {}
 
 // DXGI 스왑 체인 · 드라이버 종류 (App.h 의 멤버 타입 — 안드로이드에서는 쓰지 않는다)
 struct IDXGISwapChain : IUnknown {};

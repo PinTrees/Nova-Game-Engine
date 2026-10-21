@@ -58,7 +58,8 @@ try
         $apk = Join-Path $Out "$Check.apk"
         $st = Invoke-NovaJson "android build --out `"$apk`" --run --device $serial"
         $sw = [Diagnostics.Stopwatch]::StartNew()
-        do { Start-Sleep -Milliseconds 1000; $b = Invoke-NovaJson 'android build-status' } while ($sw.Elapsed.TotalSeconds -lt 600 -and $b -and $b.running)
+        # 빈 답 = 편집기가 바쁘다 (셰이더 · 게임 데이터 내보내기는 메인 스레드 — 셰이더가 많이 바뀐 뒤 첫 빌드는 4 분) → 끝난 것이 아니다, 계속 묻는다
+        do { Start-Sleep -Milliseconds 1000; $b = Invoke-NovaJson 'android build-status' } while ($sw.Elapsed.TotalSeconds -lt 600 -and (-not $b -or $b.running))
         Check 'Build And Run (APK on the device)' ($st -and $b -and $b.success) $(if ($b) { if ($b.success) { "{0:N1} MB, {1:N1} s" -f ($b.bytes / 1MB), $b.seconds } else { $b.error } } else { 'no status' })
         $names = @()
         if (Test-Path $apk) { Add-Type -AssemblyName System.IO.Compression.FileSystem; $z = [IO.Compression.ZipFile]::OpenRead($apk); $names = @($z.Entries | ForEach-Object { $_.FullName }); $z.Dispose() }
@@ -108,6 +109,8 @@ if ($b -and $b.success)
         Check 'scripts on the device (cloth simulating, car, shot hits, day night)' $r.StartOk $(if ($r.Start) { $r.Start } else { 'no "FeatureProbe start" (logcat_features.txt)' })
         Check 'skinned cloth: skirt waist stays, hem hangs' $r.Cloth $(if ($r.Done) { $r.Done } else { 'no "FeatureProbe done" in 60 s' })
         Check 'car drives (script throttle, 4 wheels grounded)' $r.Car "$($r.Done)"
+        Check 'car steers right and stays upright' $r.Turn "$($r.Done)"
+        Check 'Input System: action from a virtual gamepad (pressed · released this frame, stick)' $r.Input "$($r.Start)"
         Check 'ragdoll target falls when shot' $r.Ragdoll "$($r.Done)"
         Check 'night: NightLight street light is on' $r.Night "$($r.Done)"
         & $Adb -s $serial shell screencap -p /sdcard/nova_features.png | Out-Null

@@ -66,6 +66,7 @@ namespace
 		void (*AppPause)(int) = nullptr;   // NovaEngine.Interop.AppEvents (없어도 된다)
 		void (*AppFocus)(int) = nullptr;
 		void (*SceneEvent)(int, int, int) = nullptr;   // AppEvents.SceneEvent (없어도 된다)
+		int (*InvokeAnimationEvent)(uint64_t, const char*, const char*, float, int, float, const char*, const char*, int, float) = nullptr;   // 선택 (없으면 이벤트 없이)
 	} m;
 
 	ScriptEngine::State s_State = ScriptEngine::State::NotStarted;
@@ -124,7 +125,7 @@ namespace
 	// 웹: .NET 웹어셈블리 런타임 (Mono) 이 엔진과 한 wasm 에 들어 있고 먼저 뜬다 (Web/Host). C# 의 Main 이
 	//  Bridge 진입점 주소를 nova_web_set_managed 로 넘긴 뒤 엔진을 시작한다 — 런타임을 띄우거나 찾을 일이 없다.
 	//  엔진만 있는 빌드 (Web/build.sh 의 nova) 는 주소가 없다 → 스크립트 없이 (Windows · 안드로이드 판과 같은 규칙)
-	void* s_WebEntries[18] = {};
+	void* s_WebEntries[19] = {};
 	int s_WebEntryCount = 0;
 
 	bool InitRuntime()
@@ -154,6 +155,7 @@ namespace
 		set(15, m.AppPause);
 		set(16, m.AppFocus);
 		set(17, m.SceneEvent);
+		set(18, m.InvokeAnimationEvent);
 		if (!InitBridge())
 			return false;
 		EditorLog::Write("Script", ".NET WebAssembly runtime ready");
@@ -260,6 +262,8 @@ namespace
 		get("InvokeMethod", 4, m.InvokeMethod);
 		get("InvokeUIEvent", 4, m.InvokeUIEvent);
 		if (!ok) return false;
+		get("InvokeAnimationEvent", 10, m.InvokeAnimationEvent);   // 선택 진입점 — 옛 NovaScriptCore 에 없어도 스크립트는 돈다
+		ok = true;
 		if (void* events = mono.mono_class_from_name(mono.mono_assembly_get_image(core), "NovaEngine.Interop", "AppEvents"))
 		{
 			void* k = klass;
@@ -466,6 +470,15 @@ namespace ScriptEngine
 	{
 		if (s_AssemblyLoaded && m.InvokeUIEvent)
 			m.InvokeUIEvent(gameObjectId, kind, number, text.c_str());
+	}
+	// 애니메이션 이벤트 · OnAnimatorIK · Timeline 신호 (Animator · PlayableDirector 가 부른다) — 받은 메서드 수
+	int InvokeAnimationEvent(uint64_t gameObjectId, const std::string& functionName, const std::string& stringParameter, float floatParameter,
+		int intParameter, float time, const std::string& clipName, const std::string& stateName, int layer, float weight)
+	{
+		if (!s_AssemblyLoaded || m.InvokeAnimationEvent == nullptr)
+			return 0;
+		return m.InvokeAnimationEvent(gameObjectId, functionName.c_str(), stringParameter.c_str(), floatParameter, intParameter, time,
+			clipName.c_str(), stateName.c_str(), layer, weight);
 	}
 
 	bool KeyState(int vk, int mode)

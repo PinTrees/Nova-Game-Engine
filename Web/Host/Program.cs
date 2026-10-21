@@ -12,7 +12,7 @@ public static unsafe class NovaWebHost
 
     public static int Main()
     {
-        IntPtr* e = stackalloc IntPtr[18];
+        IntPtr* e = stackalloc IntPtr[19];
         e[0] = (IntPtr)(delegate* unmanaged<IntPtr, int>)&Bridge.Initialize;
         e[1] = (IntPtr)(delegate* unmanaged<void>)&Bridge.BeginFrame;
         e[2] = (IntPtr)(delegate* unmanaged<IntPtr, void>)&Bridge.FreeString;
@@ -31,7 +31,8 @@ public static unsafe class NovaWebHost
         e[15] = (IntPtr)(delegate* unmanaged<int, void>)&AppEvents.Pause;
         e[16] = (IntPtr)(delegate* unmanaged<int, void>)&AppEvents.Focus;
         e[17] = (IntPtr)(delegate* unmanaged<int, int, int, void>)&AppEvents.SceneEvent;
-        nova_web_set_managed(e, 18);
+        e[18] = (IntPtr)(delegate* unmanaged<ulong, byte*, byte*, float, int, float, byte*, byte*, int, float, int>)&Bridge.InvokeAnimationEvent;
+        nova_web_set_managed(e, 19);
         int ok = nova_web_start();
         if (ok == 0) Console.Error.WriteLine("NOVA: the engine could not start");
         return 0;

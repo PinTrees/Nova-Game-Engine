@@ -56,6 +56,8 @@ namespace EditorLog
 
 	std::wstring GetFilePath() { return string_to_wstring(LogPath()); }
 	void OpenInEditor() {}
+	void BeginThirdParty(const char*) {}   // 외부 라이브러리 구간 표시 (Windows 판은 충돌 보고에 쓴다)
+	void EndThirdParty() {}
 }
 
 // ---- MemoryStats: 자원 크기는 설명에서, 프로세스는 /proc/self/status, GPU 사용량은 알 수 없음 (0)
