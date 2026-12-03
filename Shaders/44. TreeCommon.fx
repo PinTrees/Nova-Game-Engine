@@ -409,7 +409,7 @@ float TreeLeafHalfWidth(float t, int shape, float seed, float side)
     return 0.44f * pow(saturate(sin(3.14159265f * pow(t, 1.25f))), 0.7f);                // Broad (달걀꼴)
 }
 
-// 잎 꼴 (TreeParams::ProcLeaf — gTreeProc.z): 0 참나무, 1 너도밤, 2 자작, 3 단풍, 4 소나무 바늘잎, 5 가문비 바늘잎.
+// 잎 꼴 (TreeParams::ProcLeaf — gTreeProc.z): 0 참나무, 1 너도밤, 2 자작, 3 단풍, 4 소나무 바늘잎, 5 가문비 바늘잎, 6 타원 (회양목 · 만병초), 7 개암.
 //  카드 비율 (폭 / 길이) 은 생성기 (TreeGenerator 의 AddLeaves… · EmitLeafSkeletal) 와 같게: 단풍 1.0, 소나무 0.9, 가문비 0.42
 int TreeLeafStyle()
 {
@@ -432,6 +432,18 @@ float TreeProcLeafHalfWidth(float t, int style, int shape, float seed, float sid
         const float shapeW = t < 0.3f ? lerp(0.55f, 1.0f, smoothstep(0.0f, 0.3f, t)) : pow(saturate(1.0f - (t - 0.3f) / 0.7f), 1.25f);
         const float teeth = (0.06f * frac(t * 22.0f + side * 0.3f) + 0.05f * frac(t * 11.0f + side * 0.3f)) * smoothstep(0.04f, 0.14f, t) * (1.0f - smoothstep(0.88f, 1.0f, t));
         hw = 0.48f * shapeW * (1.0f - teeth);
+    }
+    else if (style == 6)
+    {
+        // 타원 (회양목 · 만병초): 가장자리가 매끈하고 양 끝이 둥글게 좁아진다 (끝이 조금 더 뾰족)
+        hw = 0.47f * pow(saturate(sin(3.14159265f * pow(t, 0.92f))), 0.62f);
+    }
+    else if (style == 7)
+    {
+        // 개암: 둥근 잎 — 밑이 심장꼴로 넓게 시작해 40 % 에서 가장 넓고, 끝은 짧게 뾰족, 겹톱니
+        const float roundW = pow(saturate(sin(3.14159265f * pow(t, 0.8f))), 0.5f) * (1.0f - 0.45f * smoothstep(0.78f, 1.0f, t));
+        const float teeth = (0.035f * frac(t * 26.0f + side * 0.3f) + 0.03f * frac(t * 13.0f + side * 0.3f)) * smoothstep(0.03f, 0.1f, t) * (1.0f - smoothstep(0.9f, 1.0f, t));
+        hw = 0.49f * roundW * (1.0f - teeth);
     }
     else
         hw = TreeLeafHalfWidth(t, shape, seed, side);   // 참나무 (갈래 잎)
@@ -462,7 +474,8 @@ float4 TreeMapleLeaf(float2 uv, float seed)
     const float blade = rad - rr;
     const float pet = max(abs(p.x) - (0.011f + 0.006f * saturate((kPetiole - p.y) / kPetiole)), max(-p.y, p.y - (cy - 0.04f)));
     const bool isPet = pet < blade;
-    const float d = min(blade, pet);
+    const float px = max(fwidth(p.x), fwidth(p.y));
+    const float d = min(blade, pet) - 0.35f * px;   // 멀면 반 픽셀쯤 두껍게 (작은 잎이 알파 자르기에서 사라지지 않게)
     const float a = saturate(0.5f - d / max(fwidth(d), 1e-4f));
     return float4(0.5f + 0.5f * clamp(p.x / 0.5f, -1.0f, 1.0f), isPet ? 0.0f : saturate(rad / max(rr, 1e-3f)), isPet ? 0.0f : 1.0f, a);
 }
@@ -560,12 +573,13 @@ float4 TreeLeafProcedural(float2 uv, float seed)
     {
         const int shape = (int)(gTreeLeafColor2.a + 0.5f);
         const float x = uv.x - 0.5f;
-        const float kPetiole = style == 2 ? 0.14f : (style == 1 ? 0.07f : 0.1f);   // 잎자루 (카드 길이 비율): 자작은 길고 너도밤은 짧다
+        const float kPetiole = style == 2 ? 0.14f : (style == 1 ? 0.07f : (style == 6 ? 0.06f : (style == 7 ? 0.08f : 0.1f)));   // 잎자루 (카드 길이 비율): 자작은 길고 너도밤 · 타원 잎은 짧다
         const bool petiole = uv.y < kPetiole;
         const float t = saturate((uv.y - kPetiole) / (1.0f - kPetiole));
         // 반폭: 잎자루는 가는 줄 (밑동이 조금 굵다), 잎몸은 모양 식
         const float hw = petiole ? 0.025f + 0.015f * (kPetiole - uv.y) / kPetiole : TreeProcLeafHalfWidth(t, style, shape, seed, x < 0.0f ? -1.0f : 1.0f);
-        const float d = abs(x) - hw;
+        // 멀어서 잎이 픽셀 몇 개뿐이면 반 픽셀쯤 두껍게 — 회양목처럼 작은 잎 (2 ~ 3 cm) 이 알파 자르기에서 사라져 덤불이 성겨지지 않게
+        const float d = abs(x) - hw - 0.35f * max(fwidth(uv.x), fwidth(uv.y));
         const float a = saturate(0.5f - d / max(fwidth(d), 1e-4f));
         o = float4(0.5f + 0.5f * clamp(x / max(hw, 1e-3f), -1.0f, 1.0f), petiole ? 0.0f : t, petiole ? 0.0f : 1.0f, a);
     }

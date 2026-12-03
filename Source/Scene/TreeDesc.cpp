@@ -181,6 +181,14 @@ bool TreeDesc::DrawInspector(const char* statsText)
 		changed |= Int("Radial Segments", &Params.RadialSegments, 1);
 		int crown = (int)Params.CrownShape;
 		if (Dropdown("Crown Shape", &crown, kCrown, 7, 1)) { Params.CrownShape = (TreeParams::Crown)crown; changed = true; }
+		if (Params.Skeletal && Params.Shape == TreeParams::Form::Tree)
+		{
+			// 덤불: 밑동에서 줄기 여러 개 (1 = 나무 한 줄기)
+			changed |= Int("Stems", &Params.Stems, 1);
+			Params.Stems = std::clamp(Params.Stems, 0, 32);
+			if (Params.Stems > 1)
+				changed |= Slider("Stem Spread", &Params.CardSpread, 0.0f, 80.0f, 1);
+		}
 	}
 	if (Foldout("Branches", 0, true, false))
 	{
@@ -212,9 +220,15 @@ bool TreeDesc::DrawInspector(const char* statsText)
 		if (Params.Skeletal)
 		{
 			// 텍스처 없는 잎 (차세대): 잎 꼴이 배치 · 모양 · 잎맥을 함께 정한다
-			static const char* kStyle[] = { "Oak", "Beech", "Birch", "Maple", "Pine (Needles)", "Spruce (Needles)" };
+			static const char* kStyle[] = { "Oak", "Beech", "Birch", "Maple", "Pine (Needles)", "Spruce (Needles)", "Elliptic", "Hazel" };
 			int style = (int)Params.LeafStyle;
 			if (Dropdown("Leaf Style", &style, kStyle, TreeParams::kProcLeaves, 1)) { Params.LeafStyle = (TreeParams::ProcLeaf)style; changed = true; }
+			if (Params.LeafStyle != TreeParams::ProcLeaf::Pine && Params.LeafStyle != TreeParams::ProcLeaf::Spruce)
+			{
+				static const char* kArr[] = { "Auto", "Rosette", "Two-Ranked", "Spiral", "Opposite" };
+				int arr = (int)Params.Arrangement;
+				if (Dropdown("Arrangement", &arr, kArr, TreeParams::kLeafArrangements, 1)) { Params.Arrangement = (TreeParams::LeafArrangement)arr; changed = true; }
+			}
 		}
 		else
 		{

@@ -24,7 +24,7 @@ NOVA 의 식생은 모두 **절차적**입니다. 모델 파일 · 텍스처 없
 
 - 종마다 사는 곳 (연평균 기온 · 습도 · 최대 경사 · 물가 정도) 과 흔함이 있습니다. 처음 12 개 (Oak … Juniper) 는 예전 트리 프리셋 번호 그대로라, 저장된 씬 · 지형 나무 프로토타입이 같은 나무를 그립니다.
 - Tree 컴포넌트 · 지형 나무 프로토타입의 **Preset** 목록이 이 종들입니다. `nova create tree --preset "Date Palm"` 으로 놓습니다.
-- **차세대 규격** (Showcase 기후대 6 종 — `English Oak` · `European Beech` · `Silver Birch` · `Norway Maple` · `Scots Pine` · `Norway Spruce` (Next-Gen)): GPU 본 바람 · 텍스처 없는 잎 (종마다 잎 꼴 · 배치) · 수피 (종마다 수피 꼴) · 수피 테셀레이션 · 수관 빛 부피 — [FOLIAGE_NEXTGEN](FOLIAGE_NEXTGEN.md). 흔함 0 이라 PCG 는 고르지 않습니다.
+- **차세대 규격** (Showcase 기후대 6 종 — `English Oak` · `European Beech` · `Silver Birch` · `Norway Maple` · `Scots Pine` · `Norway Spruce` (Next-Gen), 덤불 5 종 — `Common Hazel` · `Boxwood` · `Rhododendron` · `Common Juniper` · `Mountain Pine` (Next-Gen), 밑동에서 줄기 여러 개): GPU 본 바람 · 텍스처 없는 잎 (종마다 잎 꼴 · 배치) · 수피 (종마다 수피 꼴) · 수피 테셀레이션 · 수관 빛 부피 — [FOLIAGE_NEXTGEN](FOLIAGE_NEXTGEN.md). 흔함 0 이라 PCG 는 고르지 않습니다.
 
 ## 자라는 꼴 · 잎 · 꽃 · 수피
 

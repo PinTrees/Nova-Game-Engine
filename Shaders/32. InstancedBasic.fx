@@ -2650,7 +2650,7 @@ TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip, bool front)
         const float fade = saturate(1.0f - fwidth(across) * 3.5f);
         s.N = normalize(s.N - TreeSurfGrad(pin.PosW, s.N, -pv * 0.03f * halfWidth) * fade);
     }
-    else if (gTreeProc.x > 0.5f && TreeLeafStyle() >= 4)
+    else if (gTreeProc.x > 0.5f && (TreeLeafStyle() == 4 || TreeLeafStyle() == 5))
     {
         // 바늘잎 (소나무 · 가문비 — 텍스처 없음): 잎마다 짙은 녹색, 뒷면은 숨구멍 줄 (흰빛 띠) 로 푸르스름, 끝은 조금 밝고 밑은 누렇다.
         //  둥근 바늘잎이라 가로 (across) 로 노멀을 크게 굽히고 왁스 윤기, 두꺼워 투과는 작다
@@ -2676,12 +2676,13 @@ TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip, bool front)
         // 잎맥: 참나무 = 갈래 끝으로 가는 곁맥 (갈래 수 = 44 의 TreeLeafHalfWidth), 너도밤 = 곧고 나란한 곁맥 8 쌍 (잔물결 끝으로),
         //  자작 = 곁맥 7 쌍 (톱니로), 단풍 = 잎몸 가운데에서 갈래 끝으로 뻗는 손바닥 잎맥 다섯
         const int leafStyle = TreeLeafStyle();
-        const float lobes = leafStyle == 1 ? 8.0f : (leafStyle == 2 ? 7.0f : 4.0f + floor(frac(pin.Seed * 13.7f) * 2.99f));
+        //  타원 = 곁맥 6 쌍 (희미), 개암 = 곁맥 7 쌍 (톱니로)
+        const float lobes = leafStyle == 1 ? 8.0f : (leafStyle == 2 || leafStyle == 7 ? 7.0f : (leafStyle == 6 ? 6.0f : 4.0f + floor(frac(pin.Seed * 13.7f) * 2.99f)));
         const float ax = abs(across);
         const float vph = frac(pin.Seed * 5.3f) * 0.3f + (across < 0.0f ? -0.06f : 0.06f);
         float midrib = 1.0f - smoothstep(0.02f, 0.07f, ax);
         const float veinW = lerp(0.08f, 0.03f, ax);
-        const float slant = leafStyle == 1 ? 0.45f : (leafStyle == 2 ? 0.55f : 0.35f);
+        const float slant = leafStyle == 1 ? 0.45f : (leafStyle == 2 || leafStyle >= 6 ? 0.55f : 0.35f);
         const float vx = along * lobes + vph - 0.5f + (1.0f - ax) * slant;
         float vein = (1.0f - smoothstep(veinW * 0.5f, veinW, abs(frac(vx + 0.5f) - 0.5f))) * smoothstep(0.03f, 0.12f, along) * (1.0f - midrib);
         if (leafStyle == 3)

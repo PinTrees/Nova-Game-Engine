@@ -1,4 +1,4 @@
-# 차세대 식생 규격 (Skeletal) — 참나무 · 너도밤 · 자작 · 단풍 · 소나무 · 가문비
+# 차세대 식생 규격 (Skeletal) — 나무 6 종 · 덤불 5 종
 
 목표: SpeedTree · Unreal Engine 5.9 수준의 사실적인 나무를 **GPU 본 동역학**과 **텍스처 없는 식 표면**으로 그린다.
 수피 · 잎 텍스처를 굽지도 묶지도 않는다 (텍스처 VRAM 0). 1 단계는 참나무, 2 단계에서 활엽수 · 침엽수 5 종을 더했다 (PlantLibrary 의 Showcase 기후대, 흔함 0 — PCG 가 고르지 않는다).
@@ -27,6 +27,24 @@ Tree 컴포넌트의 Inspector > Wind > **Skeletal (GPU Bones)** 를 켠 모든 
   무늬 색 (자작 껍질눈 · 검은 골, 소나무 주황) = `BarkAccent` (Inspector 의 Accent Color). 소나무 주황 시작 높이 = 줄기 높이의 45 % (`gTreeProc.w`).
 - 차세대 규격의 가지 한도 8 000 (예전 나무는 4 000 그대로) — 잔가지가 많아야 수관이 찬다. 본도 그만큼 (가문비 8 555).
 - Inspector: Leaves > **Leaf Style**, Bark > **Bark Style** · Accent Color (Skeletal 일 때). 저장 `shape.leafStyle` · `bark.style` · `bark.accent` (Skeletal 만 — 예전 나무 그대로).
+
+## 덤불 (5 종 — 같은 규격, 줄기 여러 개)
+
+Skeletal 나무에서 **`TreeParams.Stems > 1`** 이면 밑동 둘레 (반지름의 1.5 배 안) 에서 줄기 여러 개가 난다 — 황금각으로 돌며 `CardSpread` (Inspector 의 Stem Spread, 도) 만큼 바깥으로 눕고,
+높이 65 ~ 100 % · 굵기 60 ~ 100 % 로 조금씩 다르다 (줄기 난수는 따로). 줄기마다 본 체인 (뿌리 본 여럿 — 바람 시뮬레이션은 그대로), 판근 없음.
+Inspector: Trunk > **Stems** · **Stem Spread** (Skeletal 일 때). PlantLibrary 의 층은 Shrub, LOD1 30 m · 600 m 까지.
+
+| 덤불 | 꼴 | 잎 꼴 · 배치 | 수피 꼴 | LOD0 |
+|---|---|---|---|---|
+| Common Hazel (Next-Gen) | 곧은 줄기 9 개 (4 m), 아래부터 잎 가지 | Hazel (둥근 · 겹톱니 · 끝이 짧게 뾰족) · 두 줄 어긋나기 | Birch 식 (매끈한 갈색 껍질 + 껍질눈) | 잎 12.6 k · 141 k 삼각형 |
+| Boxwood (Next-Gen) | 짧은 줄기 7 개, 잔가지가 촘촘한 공 (1.4 m, 가지 3 단계) | Elliptic (2 ~ 3 cm) · 마주나기 | Maple 식 (연한 갈색 잔 골) | 잎 41 k · 411 k |
+| Rhododendron (Next-Gen) | 구불한 줄기 6 개가 넓게 벌어져 (2.2 m) | Elliptic (가죽질 12 ~ 15 cm) · 송이 (돌려나기) | Beech 식 (매끈) | 잎 9.4 k · 81 k |
+| Common Juniper (Next-Gen) | 위로 서는 줄기 5 개 (2.5 m) | Spruce 식 바늘잎 빗 (회청록) | Maple 식 (붉은 갈색) | 카드 5.2 k · 106 k |
+| Mountain Pine (Next-Gen) | 바깥으로 눕다 끝이 들리는 줄기 6 개 (2.2 m) | Pine 식 바늘잎 다발 | Spruce 식 (회색 비늘) | 카드 15.6 k · 102 k |
+
+- 새 잎 꼴: **Elliptic** (가장자리 매끈한 타원, 곁맥 6 쌍 희미 — 회양목 · 만병초), **Hazel** (둥근 잎, 밑이 넓게 시작해 40 % 에서 가장 넓고 끝이 짧게 뾰족, 겹톱니).
+- **잎 배치를 꼴과 따로** (`TreeParams::LeafArrangement` — Inspector 의 Arrangement, 저장 `leafArrangement`): Auto (꼴의 기본) · Rosette · Two-Ranked · Spiral · Opposite. 만병초 = Elliptic + Rosette.
+- **작은 잎이 멀어도 사라지지 않게**: 넓은 잎 · 단풍 잎의 가장자리를 반 픽셀쯤 넓힌다 (바늘잎과 같은 생각 — 회양목 잎은 20 m 에서 1 픽셀 남짓).
 
 ## 생성 (TreeGenerator — `TreeParams.Skeletal`)
 

@@ -1337,6 +1337,82 @@ namespace
 			d.Stiffness = 1.2f; d.LeafFlutter = 0.08f;
 		});
 
+		// ---- 차세대 덤불 (같은 규격 — 밑동에서 줄기 여러 개, TreeParams.Stems · CardSpread = 줄기가 눕는 각). Showcase 기후대 · 흔함 0
+		auto nextGenShrub = [&](const char* name, std::function<void(TreeParams&, TreeDesc&)> fill) {
+			Species& s = b.Add(name, "Showcase", L::Shrub, { 4.0f, 18.0f, 0.35f, 0.9f, 35.0f, 0.0f }, 0.0f);
+			TreeParams& p = s.Desc.Params; TreeDesc& d = s.Desc;
+			p.Skeletal = true; p.Levels = 2; p.Lean = 0.0f; p.RadialSegments = 10; p.LeavesPerCard = 1; p.Flare = 0.1f;
+			d.WindDirection = 30.0f; d.WindSpeed = 6.0f; d.WindResponse = 1.0f; d.Stiffness = 1.0f; d.Gust = 0.5f; d.LeafFlutter = 0.2f;
+			d.LodDistance = 30.0f; d.BillboardDistance = 600.0f; d.CullDistance = 600.0f;
+			fill(p, d);
+			d.Invalidate();
+		};
+		// 개암: 밑동에서 곧은 줄기 아홉 (4 m), 둥근 겹톱니 잎 (두 줄 어긋나기 — 납작한 잎 가지), 윤기 도는 갈색 껍질에 껍질눈
+		nextGenShrub("Common Hazel (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 4.0f; p.Radius = 0.045f; p.TipRadius = 0.3f; p.Gnarl = 0.1f; p.CrownShape = CR::TaperedCylindrical;
+			p.Stems = 9; p.CardSpread = 26.0f;
+			p.L[0] = Lv(10, 0.15f, 45.0f, 15.0f, 0.45f, 0.25f, 0.15f, 0.1f, 0.5f, 0.3f);
+			p.L[1] = Lv(14, 0.1f, 45.0f, 15.0f, 0.45f, 0.3f, 0.2f, 0.05f, 0.55f, 0.3f);
+			p.LeafStyle = TreeParams::ProcLeaf::Hazel; p.Leaf = LS::Round; p.LeafCards = 10; p.LeafCardSize = 0.12f; p.LeafStart = 0.12f;
+			d.BarkStyle = TreeDesc::ProcBark::Birch; d.BarkAccent = C3(0.28f, 0.22f, 0.18f);   // 매끈한 껍질 + 껍질눈 (자작 식, 갈색)
+			d.BarkColor = C3(0.45f, 0.38f, 0.32f); d.MossColor = C3(0.32f, 0.42f, 0.16f); d.Moss = 0.15f;
+			d.RidgeDepth = 0.5f; d.BarkSmoothness = 1.4f; d.BarkFleck = 0.1f;
+			d.LeafColor = C3(0.22f, 0.4f, 0.1f); d.LeafColor2 = C3(0.34f, 0.48f, 0.13f); d.LeafVariation = 0.45f; d.LeafTransmission = 0.7f; d.LeafSmoothness = 0.25f;
+		});
+		// 회양목: 짧은 줄기 일곱에 잔가지가 촘촘한 공 (1.4 m), 작은 타원 잎 (2 ~ 3 cm, 윤기 · 짙은 녹색) 마주나기, 연한 갈색 잔 골 수피
+		nextGenShrub("Boxwood (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 1.4f; p.Radius = 0.025f; p.TipRadius = 0.3f; p.Flare = 0.0f; p.Gnarl = 0.25f; p.CrownShape = CR::Spherical;
+			p.Stems = 7; p.CardSpread = 30.0f; p.Levels = 3;
+			p.L[0] = Lv(14, 0.15f, 50.0f, 20.0f, 0.45f, 0.3f, 0.05f, 0.15f, 0.55f, 0.4f);
+			p.L[1] = Lv(10, 0.1f, 50.0f, 20.0f, 0.4f, 0.3f, 0.05f, 0.15f, 0.55f, 0.4f);
+			p.L[2] = Lv(6, 0.1f, 50.0f, 20.0f, 0.45f, 0.3f, 0.0f, 0.1f, 0.6f, 0.4f);
+			p.LeafStyle = TreeParams::ProcLeaf::Elliptic; p.Leaf = LS::Oval; p.LeafCards = 8; p.LeafCardSize = 0.035f; p.LeafStart = 0.05f;
+			d.BarkStyle = TreeDesc::ProcBark::Maple;
+			d.BarkColor = C3(0.55f, 0.48f, 0.38f); d.MossColor = C3(0.32f, 0.4f, 0.16f); d.Moss = 0.05f;
+			d.RidgeDepth = 0.4f; d.BarkSmoothness = 0.2f; d.BarkFleck = 0.05f;
+			d.LeafColor = C3(0.12f, 0.3f, 0.08f); d.LeafColor2 = C3(0.2f, 0.36f, 0.1f); d.LeafVariation = 0.35f; d.LeafTransmission = 0.4f; d.LeafSmoothness = 0.42f;
+			d.Stiffness = 1.5f; d.LeafFlutter = 0.08f;
+		});
+		// 만병초: 구불구불한 줄기 여섯 (2.2 m) 끝마다 가죽질 큰 타원 잎 (12 ~ 15 cm, 짙은 녹색 윤기) 이 돌려나기 송이로
+		nextGenShrub("Rhododendron (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 2.2f; p.Radius = 0.04f; p.TipRadius = 0.3f; p.Gnarl = 0.35f; p.CrownShape = CR::Spherical;
+			p.Stems = 6; p.CardSpread = 48.0f;
+			p.L[0] = Lv(8, 0.1f, 50.0f, 20.0f, 0.5f, 0.3f, 0.1f, 0.1f, 0.55f, 0.45f);
+			p.L[1] = Lv(14, 0.2f, 45.0f, 20.0f, 0.45f, 0.3f, 0.1f, 0.15f, 0.55f, 0.4f);
+			p.LeafStyle = TreeParams::ProcLeaf::Elliptic; p.Arrangement = TreeParams::LeafArrangement::Rosette; p.Leaf = LS::Oval;
+			p.LeafCards = 14; p.LeafCardSize = 0.14f; p.LeafStart = 0.3f;
+			d.BarkStyle = TreeDesc::ProcBark::Beech;
+			d.BarkColor = C3(0.42f, 0.36f, 0.3f); d.MossColor = C3(0.32f, 0.4f, 0.16f); d.Moss = 0.1f;
+			d.RidgeDepth = 0.5f; d.BarkSmoothness = 0.6f; d.BarkFleck = 0.05f;
+			d.LeafColor = C3(0.1f, 0.25f, 0.08f); d.LeafColor2 = C3(0.16f, 0.32f, 0.1f); d.LeafVariation = 0.3f; d.LeafTransmission = 0.35f; d.LeafSmoothness = 0.45f;
+		});
+		// 노간주 (주니퍼): 위로 서는 줄기 다섯 (2.5 m), 회청록 바늘잎이 잔가지를 빙 둘러, 붉은 갈색의 가늘게 갈라진 수피
+		nextGenShrub("Common Juniper (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 2.5f; p.Radius = 0.05f; p.TipRadius = 0.2f; p.Gnarl = 0.2f; p.CrownShape = CR::Flame;
+			p.Stems = 5; p.CardSpread = 25.0f;
+			p.L[0] = Lv(16, 0.1f, 40.0f, 15.0f, 0.45f, 0.3f, 0.1f, 0.25f, 0.5f, 0.25f);
+			p.L[1] = Lv(18, 0.1f, 40.0f, 15.0f, 0.45f, 0.3f, 0.1f, 0.2f, 0.5f, 0.3f);
+			p.LeafStyle = TreeParams::ProcLeaf::Spruce; p.Leaf = LS::Needle; p.LeafCards = 12; p.LeafCardSize = 0.15f; p.LeafStart = 0.05f;
+			d.BarkStyle = TreeDesc::ProcBark::Maple;
+			d.BarkColor = C3(0.45f, 0.3f, 0.24f); d.MossColor = C3(0.3f, 0.36f, 0.16f); d.Moss = 0.05f;
+			d.RidgeDepth = 0.6f; d.BarkSmoothness = 0.1f; d.BarkFleck = 0.05f;
+			d.LeafColor = C3(0.3f, 0.42f, 0.33f); d.LeafColor2 = C3(0.38f, 0.5f, 0.4f); d.LeafVariation = 0.3f; d.LeafTransmission = 0.25f; d.LeafSmoothness = 0.3f;
+			d.Stiffness = 1.3f; d.LeafFlutter = 0.06f;
+		});
+		// 눈잣나무 (무고소나무): 바깥으로 누웠다가 끝이 들리는 줄기 여섯 (2.2 m), 가지 끝에 짙은 바늘잎 다발, 회색 얇은 비늘 수피
+		nextGenShrub("Mountain Pine (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 2.2f; p.Radius = 0.07f; p.TipRadius = 0.25f; p.Gnarl = 0.3f; p.CrownShape = CR::Hemispherical;
+			p.Stems = 6; p.CardSpread = 50.0f;
+			p.L[0] = Lv(12, 0.2f, 55.0f, 15.0f, 0.45f, 0.25f, 0.05f, 0.3f, 0.5f, 0.3f);
+			p.L[1] = Lv(8, 0.15f, 45.0f, 15.0f, 0.45f, 0.25f, 0.05f, 0.3f, 0.5f, 0.3f);
+			p.LeafStyle = TreeParams::ProcLeaf::Pine; p.Leaf = LS::Needle; p.LeafCards = 12; p.LeafCardSize = 0.08f; p.LeafStart = 0.3f;
+			d.BarkStyle = TreeDesc::ProcBark::Spruce;
+			d.BarkColor = C3(0.32f, 0.29f, 0.27f); d.MossColor = C3(0.3f, 0.36f, 0.16f); d.Moss = 0.05f;
+			d.RidgeDepth = 0.8f; d.BarkSmoothness = 0.1f; d.BarkFleck = 0.08f;
+			d.LeafColor = C3(0.12f, 0.28f, 0.12f); d.LeafColor2 = C3(0.18f, 0.34f, 0.15f); d.LeafVariation = 0.3f; d.LeafTransmission = 0.3f; d.LeafSmoothness = 0.35f;
+			d.Stiffness = 1.3f; d.LeafFlutter = 0.1f;
+		});
+
 		return std::move(b.List);
 	}
 

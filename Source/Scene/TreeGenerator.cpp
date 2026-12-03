@@ -50,6 +50,7 @@ json TreeParams::ToJson() const
 	if (Stems > 0) j["stems"] = Stems;
 	if (Skeletal) j["skeletal"] = true;
 	if (Skeletal && LeafStyle != ProcLeaf::Oak) j["leafStyle"] = (int)LeafStyle;
+	if (Skeletal && Arrangement != LeafArrangement::Auto) j["leafArrangement"] = (int)Arrangement;
 	return j;
 }
 
@@ -79,6 +80,7 @@ void TreeParams::FromJson(const json& j)
 	Stems = j.value("stems", Stems);
 	Skeletal = j.value("skeletal", Skeletal);
 	LeafStyle = (ProcLeaf)std::clamp(j.value("leafStyle", 0), 0, kProcLeaves - 1);   // 없으면 Oak (저장은 Oak 가 아닐 때만)
+	Arrangement = (LeafArrangement)std::clamp(j.value("leafArrangement", 0), 0, kLeafArrangements - 1);
 }
 
 // ================================================================== 생성
@@ -290,7 +292,7 @@ namespace
 			// 뿌리 판근 (Skeletal 줄기): 밑동 근처에서 각도마다 도드라진 뿌리 몇 갈래 (모양 난수와 따로 — 같은 seed 면 같은 뿌리)
 			float lobeAngle[8] = {}, lobeAmount[8] = {};
 			int lobes = 0;
-			if (skel && level == 0)
+			if (skel && level == 0 && P.Stems <= 1)   // 덤불 (줄기 여럿) 은 판근 없이
 			{
 				Rng rr(P.Seed * 31 + 7);
 				lobes = 5 + (int)(rr.U() * 3.0f);
@@ -466,13 +468,21 @@ namespace
 		//  수관 바깥 · 위를 보며 끝이 처진다 (옆에서 봐도 잎면이 보이게 — 위만 보면 옆에서 잎이 모서리로 보여 성겨 보였다)
 		void AddLeavesSkeletal(const std::vector<Node>& nodes, int segs, const BoneSpan& span, const WindInfo& wi)
 		{
-			switch (P.LeafStyle)
+			if (P.LeafStyle == TreeParams::ProcLeaf::Pine)
 			{
-			case TreeParams::ProcLeaf::Beech:
-			case TreeParams::ProcLeaf::Birch: AddLeavesAlternate(nodes, segs, span, wi); return;
-			case TreeParams::ProcLeaf::Maple: AddLeavesOpposite(nodes, segs, span, wi); return;
-			case TreeParams::ProcLeaf::Pine: AddNeedleTufts(nodes, segs, span, wi); return;
-			case TreeParams::ProcLeaf::Spruce: AddNeedleCombs(nodes, segs, span, wi); return;
+				AddNeedleTufts(nodes, segs, span, wi);
+				return;
+			}
+			if (P.LeafStyle == TreeParams::ProcLeaf::Spruce)
+			{
+				AddNeedleCombs(nodes, segs, span, wi);
+				return;
+			}
+			switch (ArrangementOf())
+			{
+			case TreeParams::LeafArrangement::TwoRanked:
+			case TreeParams::LeafArrangement::Spiral: AddLeavesAlternate(nodes, segs, span, wi); return;
+			case TreeParams::LeafArrangement::Opposite: AddLeavesOpposite(nodes, segs, span, wi); return;
 			default: break;
 			}
 			// 잎 뭉치 (로제트): 새순 끝 하나 + 순을 따라 몇 개 (끝 쪽으로 몰림), 뭉치마다 잎 5 ~ 9 장이 순 둘레로 퍼진다.
@@ -519,13 +529,47 @@ namespace
 						continue;
 					size *= 1.55f;
 				}
-				EmitLeafSkeletal(XMVectorAdd(p, XMVectorScale(side, nodes[i0].Radius)), leafDir, face, size, seed, droop, span.Of(i0), wi);
+				float aspect, fold, coverage;
+				LeafCardShape(aspect, fold, coverage);
+				EmitLeafSkeletal(XMVectorAdd(p, XMVectorScale(side, nodes[i0].Radius)), leafDir, face, size, seed, droop, span.Of(i0), wi, aspect, fold, coverage, 1.0f);
 				}
 			}
 		}
 
 		// 잎 하나: 잎맥을 따라 접힌 (V) 3 x 2 정점 (삼각형 4 개 — 잎이 10 만 장 가까이라 가볍게), 끝은 처진 쪽으로 기운다.
 		//  uv x = 폭 0 ~ 1 (0.5 = 잎맥), y = 0 잎자루 → 1 끝 (셰이더 TreeLeafProcedural 이 모양을 식으로)
+		// 넓은 잎 꼴의 카드: 폭 / 길이 (셰이더의 잎 모양과 같게), 잎맥을 따라 접힌 각, 카드에서 잎이 덮는 몫
+		void LeafCardShape(float& aspect, float& fold, float& coverage) const
+		{
+			aspect = 0.62f; fold = 0.24f; coverage = 0.55f;   // 참나무
+			switch (P.LeafStyle)
+			{
+			case TreeParams::ProcLeaf::Beech: aspect = 0.6f; fold = 0.14f; coverage = 0.6f; break;
+			case TreeParams::ProcLeaf::Birch: aspect = 0.78f; fold = 0.1f; coverage = 0.6f; break;
+			case TreeParams::ProcLeaf::Maple: aspect = 1.0f; fold = 0.08f; coverage = 0.5f; break;
+			case TreeParams::ProcLeaf::Elliptic: aspect = 0.5f; fold = 0.12f; coverage = 0.65f; break;
+			case TreeParams::ProcLeaf::Hazel: aspect = 0.85f; fold = 0.12f; coverage = 0.65f; break;
+			default: break;
+			}
+		}
+
+		// 잎 배치: 정했으면 그대로, Auto 면 꼴의 기본
+		TreeParams::LeafArrangement ArrangementOf() const
+		{
+			using A = TreeParams::LeafArrangement;
+			if (P.Arrangement != A::Auto)
+				return P.Arrangement;
+			switch (P.LeafStyle)
+			{
+			case TreeParams::ProcLeaf::Beech:
+			case TreeParams::ProcLeaf::Hazel: return A::TwoRanked;
+			case TreeParams::ProcLeaf::Birch: return A::Spiral;
+			case TreeParams::ProcLeaf::Maple:
+			case TreeParams::ProcLeaf::Elliptic: return A::Opposite;
+			default: return A::Rosette;
+			}
+		}
+
 		// 잔가지 위 자리 t (0 밑동 → 1 끝): 점 · 방향 · 반지름 · 마디
 		void TwigAt(const std::vector<Node>& nodes, int segs, float t, XMVECTOR& p, XMVECTOR& d, float& r, int& i0) const
 		{
@@ -559,7 +603,9 @@ namespace
 		// 너도밤 · 자작: 잔가지를 따라 고르게 어긋나기. 너도밤은 두 줄 (180° — 잎이 수평면에 펼쳐진 납작한 잎 가지), 자작은 2/5 나선 (144°) 에 조금 늘어진다
 		void AddLeavesAlternate(const std::vector<Node>& nodes, int segs, const BoneSpan& span, const WindInfo& wi)
 		{
-			const bool beech = P.LeafStyle == TreeParams::ProcLeaf::Beech;
+			const bool beech = ArrangementOf() == TreeParams::LeafArrangement::TwoRanked;   // 두 줄 (수평으로 펼친 잎 가지) — 아니면 나선 · 조금 늘어짐
+			float aspect, fold, coverage;
+			LeafCardShape(aspect, fold, coverage);
 			const int count = P.LeafCards;
 			const XMVECTOR crownCenter = XMVectorSet(0.0f, P.Height * 0.62f, 0.0f, 0.0f);
 			const XMVECTOR up = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
@@ -586,8 +632,7 @@ namespace
 				const float droop = beech ? 0.05f + 0.15f * LR.U() : 0.1f + 0.2f * LR.U();
 				if (!KeepLod(c, size))
 					continue;
-				EmitLeafSkeletal(XMVectorAdd(p, XMVectorScale(side, r)), leafDir, face, size, seed, droop, span.Of(i0), wi,
-					beech ? 0.6f : 0.78f, beech ? 0.14f : 0.1f, 0.6f, 1.0f);
+				EmitLeafSkeletal(XMVectorAdd(p, XMVectorScale(side, r)), leafDir, face, size, seed, droop, span.Of(i0), wi, aspect, fold, coverage, 1.0f);
 			}
 		}
 
@@ -621,7 +666,9 @@ namespace
 					const float droop = 0.12f + 0.18f * LR.U();
 					if (!KeepLod(c, size))
 						continue;
-					EmitLeafSkeletal(XMVectorAdd(p, XMVectorScale(side, r)), leafDir, face, size, seed, droop, span.Of(i0), wi, 1.0f, 0.08f, 0.5f, 1.0f);
+					float aspect, fold, coverage;
+					LeafCardShape(aspect, fold, coverage);
+					EmitLeafSkeletal(XMVectorAdd(p, XMVectorScale(side, r)), leafDir, face, size, seed, droop, span.Of(i0), wi, aspect, fold, coverage, 1.0f);
 				}
 			}
 		}
@@ -1341,7 +1388,25 @@ namespace TreeGenerator
 			b.AddStems();
 			break;
 		default:
-			if (p.Skeletal)   // 판근이 땅에 묻히게 0.3 m 아래에서 시작
+			if (p.Skeletal && p.Stems > 1)
+			{
+				// 덤불: 밑동 둘레 (반지름의 1.5 배 안) 에서 줄기 여러 개 — 황금각으로 돌며 CardSpread 만큼 바깥으로 눕고, 높이 · 굵기가 조금씩 다르다.
+				//  줄기마다 본 체인 (뿌리 본 여럿). 줄기 난수는 따로 (가지 모양과 섞이지 않게)
+				Rng sr(p.Seed * 13 + 5);
+				const int stems = std::clamp(p.Stems, 2, 32);
+				for (int s = 0; s < stems; ++s)
+				{
+					const float az = s * 2.39996f + sr.S() * 0.4f;
+					const float lean = XMConvertToRadians(p.CardSpread) * (0.35f + 0.65f * sr.U());
+					const float off = p.Radius * 1.5f * sqrtf(sr.U());
+					const XMVECTOR base = XMVectorSet(cosf(az) * off, -0.1f, sinf(az) * off, 0.0f);
+					const XMVECTOR sd = XMVectorSet(sinf(lean) * cosf(az), cosf(lean), sinf(lean) * sinf(az), 0.0f);
+					const float h = p.Height * (0.65f + 0.35f * sr.U());
+					const float r = p.Radius * (0.6f + 0.4f * sr.U());
+					b.Grow(0, base, sd, h + 0.1f, r, r * std::clamp(p.TipRadius, 0.01f, 1.0f), wi);
+				}
+			}
+			else if (p.Skeletal)   // 판근이 땅에 묻히게 0.3 m 아래에서 시작
 				b.Grow(0, XMVectorSet(0.0f, -0.3f, 0.0f, 0.0f), dir, p.Height + 0.3f, p.Radius, p.Radius * std::clamp(p.TipRadius, 0.01f, 1.0f), wi);
 			else
 				b.Grow(0, XMVectorZero(), dir, p.Height, p.Radius, p.Radius * std::clamp(p.TipRadius, 0.01f, 1.0f), wi);

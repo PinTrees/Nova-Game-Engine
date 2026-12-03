@@ -72,10 +72,17 @@ struct TreeParams
 	bool Skeletal = false;
 	// Skeletal 의 잎 꼴 (종마다): 생성기의 잎 배치 · 카드 비율과 셰이더의 잎 모양 · 잎맥 (44 · 32 — gTreeProc.z)
 	//  Oak = 갈래 잎 송이 (새순 끝), Beech = 달걀꼴 · 물결 가장자리 · 두 줄 어긋나기, Birch = 세모꼴 겹톱니 · 처진 잔가지에 어긋나기,
-	//  Maple = 손바닥 꼴 다섯 갈래 · 마주나기 · 긴 잎자루, Pine = 바늘잎 다발 (가지 끝 쪽 솔), Spruce = 짧은 바늘잎이 잔가지 둘레를 빙 둘러 (병 솔)
-	enum class ProcLeaf { Oak, Beech, Birch, Maple, Pine, Spruce };
-	static constexpr int kProcLeaves = 6;
+	//  Maple = 손바닥 꼴 다섯 갈래 · 마주나기 · 긴 잎자루, Pine = 바늘잎 다발 (가지 끝 쪽 솔), Spruce = 짧은 바늘잎이 잔가지 둘레를 빙 둘러 (병 솔),
+	//  Elliptic = 가장자리가 매끈한 타원 잎 (회양목 · 만병초 — 윤기), Hazel = 둥근 잎 · 겹톱니 · 끝이 짧게 뾰족 (개암)
+	enum class ProcLeaf { Oak, Beech, Birch, Maple, Pine, Spruce, Elliptic, Hazel };
+	static constexpr int kProcLeaves = 8;
 	ProcLeaf LeafStyle = ProcLeaf::Oak;
+	// 잎 배치 (넓은 잎): Auto = 꼴의 기본 (참나무 송이, 너도밤 · 개암 두 줄, 자작 나선, 단풍 · 타원 잎 마주나기),
+	//  Rosette = 새순 끝에 송이 (만병초처럼 돌려나기), TwoRanked = 두 줄 어긋나기 (납작한 잎 가지), Spiral = 나선 어긋나기, Opposite = 십자 마주나기
+	enum class LeafArrangement { Auto, Rosette, TwoRanked, Spiral, Opposite };
+	static constexpr int kLeafArrangements = 5;
+	LeafArrangement Arrangement = LeafArrangement::Auto;
+	// Skeletal 덤불: Stems > 1 이면 밑동에서 줄기 여러 개 (줄기마다 본 체인 · 가지), CardSpread = 줄기가 바깥으로 눕는 각 (도)
 
 	void ApplyPreset(int preset);  // PlantLibrary 의 종 (모양만, seed 는 그대로)
 	static const char* const* PresetNames(int& count);

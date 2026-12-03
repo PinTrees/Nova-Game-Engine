@@ -1,6 +1,12 @@
 # NOVA Claude 작업 상태
 
-- 갱신 시각: 2026년 12월 4일 — **차세대 식생 2 단계: 다양한 종 (너도밤 · 자작 · 단풍 · 소나무 · 가문비)** (사용자 지시: "다양한 나무종류 추가해서 테스트해줘")
+- 갱신 시각: 2026년 12월 4일 — **차세대 덤불 5 종 (절차적 — 줄기 여러 개)** (사용자 지시: "나무 말고 부시? 덤불도 해줘. 절차적으로")
+  - **미커밋**. 문서 [FOLIAGE_NEXTGEN](../FOLIAGE_NEXTGEN.md) 의 덤불 절, Showcase 304
+  - 생성기: Skeletal 에서 `Stems > 1` = 밑동에서 줄기 여러 개 (황금각 · `CardSpread` 만큼 눕기 · 높이 · 굵기 흔들기, 줄기 난수 따로, 판근 없음), 잎 꼴 Elliptic · Hazel, 잎 배치 `LeafArrangement` (Auto · Rosette · TwoRanked · Spiral · Opposite — 꼴과 따로), `LeafCardShape` (꼴마다 카드 비율 · 접힘 · 덮임)
+  - TreeDesc Inspector: Stems · Stem Spread · Arrangement. 셰이더 44: Elliptic · Hazel 잎 모양, 넓은 잎 · 단풍 잎 가장자리를 멀면 반 픽셀 넓힘. 32: 바늘잎 판정을 꼴 4 · 5 만으로 (새 꼴 6 · 7 이 바늘잎으로 그려지지 않게), 곁맥 수
+  - 종: Common Hazel · Boxwood · Rhododendron · Common Juniper · Mountain Pine (Next-Gen) — Showcase · Shrub 층 · 흔함 0
+  - 확인: 숨긴 편집기 덤불 5 종 (전체 · 망원 · 위) 2 회 — 회양목 · 만병초 하얀 반짝임 (윤기 줄임), 개암 · 만병초 아래가 비어 나무처럼 보임 (가지 시작 낮춤 · 줄기 벌림), 노간주 성김 (잔가지 · 빗 늘림). VRAM 평평. `-Only plants` 4/4 (종 메시 문제 0)
+- 이전: 2026년 12월 4일 — **차세대 식생 2 단계: 다양한 종 (너도밤 · 자작 · 단풍 · 소나무 · 가문비)** (사용자 지시: "다양한 나무종류 추가해서 테스트해줘")
   - **미커밋** (사용자 허락 전). 문서 [FOLIAGE_NEXTGEN](../FOLIAGE_NEXTGEN.md) 의 종 표, Showcase 303
   - 생성기: `TreeParams::ProcLeaf` (잎 꼴 — 저장 `leafStyle`, Skeletal 만), 배치 함수 (어긋나기 · 마주나기 · 바늘잎 다발 · 빗, `TwigAt` · `LeafFace` · `KeepLod`), `EmitLeafSkeletal` 카드 비율 · 접힘 · 덮임 · 떨림, 침엽수는 잔가지 위 가지에도 바늘잎, Skeletal 가지 한도 8000
   - `TreeDesc::ProcBark` · `BarkAccent` (저장 `bark.style` · `bark.accent`), Inspector Leaf Style · Bark Style · Accent Color, SetLook 의 `gTreeProc` (y 수피 꼴, z 잎 꼴, w 소나무 주황 높이)
