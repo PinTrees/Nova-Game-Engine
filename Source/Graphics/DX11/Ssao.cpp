@@ -71,7 +71,6 @@ void Ssao::Init(int32 width, int32 height)
 	_deviceContext = Application::GetI()->GetDeviceContext();
 	OnSize(width, height);
 	BuildFullScreenQuad();
-	BuildOffsetVectors();
 	BuildRandomVectorTexture();
 }
 
@@ -197,13 +196,16 @@ void Ssao::Compute(CXMMATRIX proj, const Settings& s)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.5f, 0.5f, 0.0f, 1.0f);
 	Effects::SsaoFX->SetViewToTexSpace(XMMatrixMultiply(proj, T));
-	Effects::SsaoFX->SetOffsetVectors(_offsets);
 
-	// 반지름에 맞춘 가림 곡선 (예전 고정값 0.5 m · 0.2 · 2.0 · 0.05 와 같은 비율)
+	// GTAO: 반지름 (m) 의 화면 크기 = 반지름 / 깊이 × (½ 높이 × 투영 _22), 거리 감쇠 = 반지름의 38.5 % 까지 1, 반지름에서 0 (XeGTAO 와 같은 비율)
+	XMFLOAT4X4 P;
+	XMStoreFloat4x4(&P, proj);
 	Effects::SsaoFX->SetOcclusionRadius(s.Radius);
-	Effects::SsaoFX->SetOcclusionFadeStart(s.Radius * 0.4f);
-	Effects::SsaoFX->SetOcclusionFadeEnd(s.Radius * 4.0f);
-	Effects::SsaoFX->SetSurfaceEpsilon(s.Radius * 0.1f);
+	const float falloffRange = 0.615f * s.Radius;
+	const float falloffFrom = s.Radius - falloffRange;
+	// w = 잡음 프레임 (시간 누적이면 프레임마다 IGN 무늬를 옮긴다 — 64 프레임마다 되풀이, 아니면 고정)
+	SetV(Effects::SsaoFX->GetFX(), "gGtao", 0.5f * (float)_renderTargetHeight * fabsf(P._22), -1.0f / falloffRange, falloffFrom / falloffRange + 1.0f,
+		s.TemporalAccumulation ? (float)(_frame % 64u) : 0.0f);
 	// 무작위 무늬: 시간 누적이면 프레임마다 옮긴다 (R2 수열 — 고르게 퍼진다), 아니면 고정
 	float jx = 0.0f, jy = 0.0f;
 	if (s.TemporalAccumulation)
@@ -384,8 +386,7 @@ void Ssao::BuildRandomVectorTexture()
 	texDesc.Usage = D3D11_USAGE_IMMUTABLE;
 	texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
-	// 고정 씨앗 — 실행마다 같은 무늬 (검사 · 캡처가 흔들리지 않게). RGBA8 = 무작위 방향 (셰이더가 [-1, 1] 로 펴서 정규화)
-	//  (예전엔 float4 를 RGBA8 텍스처에 그대로 올려 방향이 float 의 바이트였다)
+	// 고정 씨앗 — 실행마다 같은 무늬 (검사 · 캡처가 흔들리지 않게). RGBA8 의 r · g = GTAO 의 슬라이스 각 · 걸음 위치 (0 ~ 1)
 	std::mt19937 gen(1337u);
 	std::uniform_int_distribution<uint32> dis(0u, 255u);
 	std::vector<uint32> packed(256 * 256);
@@ -401,26 +402,3 @@ void Ssao::BuildRandomVectorTexture()
 	HR(_device->CreateShaderResourceView(tex.Get(), 0, _randomVectorSRV.GetAddressOf()));
 }
 
-void Ssao::BuildOffsetVectors()
-{
-	// 고르게 퍼진 14 방향: 정육면체 꼭짓점 8 + 면 가운데 6. 반대쪽끼리 번갈아 두어 앞의 4 · 8 개만 써도 고르게 퍼진다
-	_offsets[0] = XMFLOAT4(+1.0f, +1.0f, +1.0f, 0.0f);
-	_offsets[1] = XMFLOAT4(-1.0f, -1.0f, -1.0f, 0.0f);
-	_offsets[2] = XMFLOAT4(-1.0f, +1.0f, +1.0f, 0.0f);
-	_offsets[3] = XMFLOAT4(+1.0f, -1.0f, -1.0f, 0.0f);
-	_offsets[4] = XMFLOAT4(+1.0f, +1.0f, -1.0f, 0.0f);
-	_offsets[5] = XMFLOAT4(-1.0f, -1.0f, +1.0f, 0.0f);
-	_offsets[6] = XMFLOAT4(-1.0f, +1.0f, -1.0f, 0.0f);
-	_offsets[7] = XMFLOAT4(+1.0f, -1.0f, +1.0f, 0.0f);
-	_offsets[8] = XMFLOAT4(-1.0f, 0.0f, 0.0f, 0.0f);
-	_offsets[9] = XMFLOAT4(+1.0f, 0.0f, 0.0f, 0.0f);
-	_offsets[10] = XMFLOAT4(0.0f, -1.0f, 0.0f, 0.0f);
-	_offsets[11] = XMFLOAT4(0.0f, +1.0f, 0.0f, 0.0f);
-	_offsets[12] = XMFLOAT4(0.0f, 0.0f, -1.0f, 0.0f);
-	_offsets[13] = XMFLOAT4(0.0f, 0.0f, +1.0f, 0.0f);
-
-	// 길이 0.25 ~ 1 (고정 — 실행마다 같게): 가까운 표본이 더 많은 쪽으로
-	static const float kLength[14] = { 0.31f, 0.92f, 0.55f, 0.27f, 0.78f, 0.44f, 0.66f, 0.35f, 0.98f, 0.5f, 0.6f, 0.3f, 0.85f, 0.4f };
-	for (int32 i = 0; i < 14; ++i)
-		XMStoreFloat4(&_offsets[i], kLength[i] * XMVector4Normalize(XMLoadFloat4(&_offsets[i])));
-}

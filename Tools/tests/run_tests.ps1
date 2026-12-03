@@ -4804,7 +4804,7 @@ function Suite-SSAO
 
         $c = AoStats $on.Path $contact; $b = AoStats $on.Path $box; $o = AoStats $on.Path $open; $s = AoStats $on.Path $sky
         # 열린 바닥은 평균도 1 에 가깝다 — 반 해상도에서 깊이를 읽은 픽셀과 다른 자리의 방향으로 위치를 되짚으면 비스듬한 바닥 전체가 옅게 가려졌다 (평균 0.993)
-        Add-Result ssao 'On: darker where the box and the wall meet the ground, flat ground (no haze) and sky stay open' ($on.Info.active -and $on.Info.samples -eq 8 -and $c.Min -lt 0.8 -and $c.Mean -lt $o.Mean - 0.05 -and $b.Min -lt 0.8 -and $o.Min -ge 0.97 -and $o.Mean -ge 0.998 -and $s.Min -ge 0.99) ("contact mean {0:N3} min {1:N2}, box base min {2:N2}, open ground mean {3:N4} min {4:N3}, sky min {5:N3}" -f $c.Mean, $c.Min, $b.Min, $o.Mean, $o.Min, $s.Min)
+        Add-Result ssao 'On: darker where the box and the wall meet the ground, flat ground (no haze) and sky stay open' ($on.Info.active -and $on.Info.samples -eq 12 -and $c.Min -lt 0.8 -and $c.Mean -lt $o.Mean - 0.05 -and $b.Min -lt 0.8 -and $o.Min -ge 0.97 -and $o.Mean -ge 0.998 -and $s.Min -ge 0.99) ("contact mean {0:N3} min {1:N2}, box base min {2:N2}, open ground mean {3:N4} min {4:N3}, sky min {5:N3}" -f $c.Mean, $c.Min, $b.Min, $o.Mean, $o.Min, $s.Min)
         # 최종 그림: 맞닿은 곳만 어두워지고 열린 바닥은 그대로
         $lc0 = Luma $offShot $contact; $lc1 = Luma $onShot $contact; $lo0 = Luma $offShot $open; $lo1 = Luma $onShot $open
         Add-Result ssao 'AO reaches the lit image: the contact gets darker, open ground is unchanged' ($lc1 -lt $lc0 - 4 -and [math]::Abs($lo1 - $lo0) -lt 1.5) ("contact luminance {0:N1} -> {1:N1}, open ground {2:N1} -> {3:N1}" -f $lc0, $lc1, $lo0, $lo1)
@@ -4818,7 +4818,7 @@ function Suite-SSAO
 
         Vol 'Low'; $lw = AoMap 'low'; $cl = AoStats $lw.Path $contact
         Vol 'High'; $hg = AoMap 'high'; $ch = AoStats $hg.Path $contact; $oh = AoStats $hg.Path $open
-        Add-Result ssao 'Samples Low 4 / High 14: both darken the contact, ground stays open' ($lw.Info.samples -eq 4 -and $hg.Info.samples -eq 14 -and $cl.Mean -lt 0.95 -and $ch.Mean -lt 0.95 -and $oh.Min -ge 0.97) ("samples {0} / {1}, contact mean {2:N2} / {3:N2}" -f $lw.Info.samples, $hg.Info.samples, $cl.Mean, $ch.Mean)
+        Add-Result ssao 'Samples (GTAO slices x steps) Low 6 / High 24: both darken the contact, ground stays open' ($lw.Info.samples -eq 6 -and $hg.Info.samples -eq 24 -and $cl.Mean -lt 0.95 -and $ch.Mean -lt 0.95 -and $oh.Min -ge 0.97) ("samples {0} / {1}, contact mean {2:N2} / {3:N2}" -f $lw.Info.samples, $hg.Info.samples, $cl.Mean, $ch.Mean)
 
         Vol 'Near'; $nAll = AoStats (AoMap 'near').Path @(0, 1, 0, 1)
         Add-Result ssao 'Falloff Distance 1 m: everything farther than 1 m from the camera has no AO' ($nAll.Min -ge 0.99) ("map min {0:N3}" -f $nAll.Min)
@@ -4860,7 +4860,9 @@ function Suite-SSAO
             Vol $v; Invoke-Nova 'wait 20' | Out-Null
             $sm = AoMap "silhouette_$($v.ToLower())"
             $left = AoStats $sm.Path @(0.0, 0.48, 0.0, 1.0); $right = AoStats $sm.Path @(0.52, 1.0, 0.0, 1.0)
-            Add-Result ssao "No lines along silhouettes ($v): a cube floating 3.5 m in front of a wall gets no AO, a cube touching it does" ($left.Min -ge 0.95 -and $right.Min -lt 0.8) ("floating cube side min {0:N3} (pixels under 0.95: {1:P2}), touching cube side min {2:N2}" -f $left.Min, $left.Dark, $right.Min)
+            # 닿은 상자: 정면에서 본 옆면이 거의 모서리라 반 해상도에서 1 ~ 2 텍셀 — GTAO 는 반지름 (0.5 m) 안의 것만 가린다 (1 m 앞의 앞면은 아님,
+            #  예전 SSAO 는 그것도 가렸다) → 반 해상도 접촉 선은 옅다 (전체 해상도 0.53). 0.9 아래면 접촉 가림이 있다
+            Add-Result ssao "No lines along silhouettes ($v): a cube floating 3.5 m in front of a wall gets no AO, a cube touching it does" ($left.Min -ge 0.95 -and $right.Min -lt 0.9) ("floating cube side min {0:N3} (pixels under 0.95: {1:P2}), touching cube side min {2:N2}" -f $left.Min, $left.Dark, $right.Min)
         }
         SsaoScene
 
@@ -4871,10 +4873,12 @@ function Suite-SSAO
         $g = AoMap 'game_on' 'game'; $gc = AoStats $g.Path $contact; $go = AoStats $g.Path $open; $gAll = AoStats $g.Path @(0, 1, 0, 1)
         Invoke-Nova 'set "Main Camera" --component Camera --values "{\"fovY\":0.6}"' | Out-Null
         Invoke-Nova 'wait 10' | Out-Null
-        $gz = AoMap 'game_fov' 'game'; $gzo = AoStats $gz.Path $open; $gzAll = AoStats $gz.Path @(0, 1, 0, 1)
+        # 좁은 시야각: 상자가 크게 보여 바닥 쪽 접촉 그늘 (GTAO — 반지름 0.5 m 까지) 이 화면 아래로 내려온다 → 그보다 아래만 열린 바닥으로
+        $gz = AoMap 'game_fov' 'game'; $gzo = AoStats $gz.Path @(0.02, 0.98, 0.88, 0.98); $gzAll = AoStats $gz.Path @(0, 1, 0, 1)
         Add-Result ssao 'Game view: same AO as the Scene view; a narrower field of view keeps the flat ground open' ($gc.Mean -lt 0.95 -and $gAll.Min -lt 0.8 -and $go.Min -ge 0.97 -and $gzAll.Min -lt 0.8 -and $gzo.Min -ge 0.97) ("contact mean {0:N2}, map min {1:N2}, ground min {2:N3}; FOV 0.6 rad: map min {3:N2}, ground min {4:N3}" -f $gc.Mean, $gAll.Min, $go.Min, $gzAll.Min, $gzo.Min)
         # TAA (지터한 투영): AO 도 같은 지터로 되짚는다 — 평평한 바닥이 가려지지 않고 맞닿은 곳만.
-        #  지터는 깊이를 프레임마다 서브픽셀만큼 흔들어 AO 를 깜빡이게 한다 → 시간 누적이 연속 프레임의 차이를 줄인다
+        #  지터는 깊이를 프레임마다 서브픽셀만큼 흔들어 AO 를 깜빡이게 한다 → 시간 누적한 AO 의 연속 프레임 차이가 0.5 / 255 아래
+        #  (GTAO 는 고정 표본도 이미 0.2 ~ 0.3 — 예전 반구 표본 SSAO 는 0.64 를 누적이 0.15 로 줄였다)
         $aoArea = @(0.25, 0.75, 0.40, 0.75)
         Invoke-Nova 'set "Main Camera" --component Camera --values "{\"fovY\":1.0471976,\"antiAliasing\":3}"' | Out-Null
         Vol 'Still'; Invoke-Nova 'wait 20' | Out-Null
@@ -4883,7 +4887,7 @@ function Suite-SSAO
         $gt = AoMap 'taa_acc_1' 'game'; $gt2 = AoMap 'taa_acc_2' 'game'
         $gtc = AoStats $gt.Path $contact; $gto = AoStats $gt.Path $open
         $flickStill = AoDiff $s1 $s2 $aoArea; $flickAcc = AoDiff $gt.Path $gt2.Path $aoArea
-        Add-Result ssao 'Game view with TAA: the ground stays open, temporal accumulation steadies the AO from frame to frame' ($gtc.Mean -lt 0.95 -and $gto.Min -ge 0.97 -and $flickAcc -lt $flickStill) ("contact mean {0:N3}, ground min {1:N3}; frame-to-frame difference: fixed samples {2:N2}, accumulated {3:N2} (of 255)" -f $gtc.Mean, $gto.Min, $flickStill, $flickAcc)
+        Add-Result ssao 'Game view with TAA: the ground stays open, temporal accumulation steadies the AO from frame to frame' ($gtc.Mean -lt 0.95 -and $gto.Min -ge 0.97 -and $flickAcc -lt 0.5) ("contact mean {0:N3}, ground min {1:N3}; frame-to-frame difference: fixed samples {2:N2}, accumulated {3:N2} (of 255)" -f $gtc.Mean, $gto.Min, $flickStill, $flickAcc)
         Invoke-Nova 'set "Main Camera" --component Camera --values "{\"antiAliasing\":0}"' | Out-Null
         # OpenGL 비교용: 표본을 고정한 그림 (시간 누적은 프레임마다 무늬가 달라 API 사이에 비교할 수 없다)
         Invoke-Nova 'window scene' | Out-Null

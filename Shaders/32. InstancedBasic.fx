@@ -1257,6 +1257,21 @@ void ApplyWeather(inout LitSurface surf, float3 posW, inout float3 N, float3 V)
     }
 }
 
+// GTAO 다중 반사 (Jimenez 2016): 가림 x 를 알베도에 따라 밝게 — 한 번 이상 튕긴 빛 (가림 없음 = 그대로 1)
+float3 AoMultiBounce(float x, float3 albedo)
+{
+    const float3 a = 2.0404f * albedo - 0.3324f;
+    const float3 b = -4.7951f * albedo + 0.6417f;
+    const float3 c = 2.7552f * albedo + 0.6903f;
+    return max(float3(x, x, x), ((x * a + b) * x + c) * x);
+}
+
+// 반사광 가림 (Lagarde 2014 — Frostbite · HDRP): 가려진 틈의 반사는 시선이 비스듬할수록 · 매끈할수록 덜 남는다 (가림 없음 = 1)
+float SpecularOcclusion(float NoV, float ao, float roughness)
+{
+    return saturate(pow(max(NoV + ao, 1e-4f), exp2(-16.0f * roughness - 1.0f)) - 1.0f + ao);
+}
+
 float3 ShadeLit(LitSurface surf, float3 posW, float3 N, float3 V, float4 ssaoPosH)
 {
     if (gGIParams.z < 0.5f)
@@ -1427,7 +1442,8 @@ float3 ShadeLit(LitSurface surf, float3 posW, float3 N, float3 V, float4 ssaoPos
         return gGIBias.z > 1.5f ? s_GIDebug : giAmbient.rgb * 6.0f;   // 진단 보기: 1 = 프로브 빛만 (6 배), 2 = 섞은 방법
     float NoV = saturate(dot(N, V));
     float ao = surf.Occlusion * ambientAccess;
-    color += ambient * diffuse * ao;
+    // GTAO 다중 반사 (Jimenez 2016 — Unreal · HDRP 와 같은 식): 밝은 면은 가려진 틈에서도 이웃 면이 튕긴 빛이 남는다 (알베도별 — 색이 탁해지지 않게)
+    color += ambient * diffuse * AoMultiBounce(ao, surf.Albedo);
     // Screen Space Global Illumination (HDRP): 둘레 면에서 한 번 튕긴 빛 (SSAO 결과의 gba — 확산 조도 / π, Multiplier 곱함)
     if (gShaderSetting.gUseSsaoMap && gSsaoParams.y > 0.0f)
         color += diffuse * gSsaoMap.SampleLevel(samLinear, ssaoPosH.xy, 0.0f).gba * surf.Occlusion;
@@ -1448,7 +1464,7 @@ float3 ShadeLit(LitSurface surf, float3 posW, float3 N, float3 V, float4 ssaoPos
         float fresnel = pow(1.0f - NoV, 4.0f);
         float grazing = saturate(surf.Smoothness + (1.0f - oneMinusReflectivity));
         float surfaceReduction = 1.0f / (roughness * roughness + 1.0f);
-        color += env * (surfaceReduction * lerp(specular, float3(grazing, grazing, grazing), fresnel)) * ao * gIndirect.w * s_ReflectionScale;
+        color += env * (surfaceReduction * lerp(specular, float3(grazing, grazing, grazing), fresnel)) * SpecularOcclusion(NoV, ao, roughness) * gIndirect.w * s_ReflectionScale;
     }
     return color + surf.Emission;
 }

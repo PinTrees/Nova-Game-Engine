@@ -1,6 +1,30 @@
 # NOVA Claude 작업 상태
 
-- 갱신 시각: 2026년 12월 3일 — **저장소 위치를 E:\LISZTRA 로 · 용량 정리** (사용자 지시: "이 프로젝트도 리스트라 프로젝트이므로 경로 개선 · 불필요하게 용량만 차지하는 것 정리, 드라이브는 E 유지")
+- 갱신 시각: 2026년 12월 4일 — **차세대 식생 2 단계: 다양한 종 (너도밤 · 자작 · 단풍 · 소나무 · 가문비)** (사용자 지시: "다양한 나무종류 추가해서 테스트해줘")
+  - **미커밋** (사용자 허락 전). 문서 [FOLIAGE_NEXTGEN](../FOLIAGE_NEXTGEN.md) 의 종 표, Showcase 303
+  - 생성기: `TreeParams::ProcLeaf` (잎 꼴 — 저장 `leafStyle`, Skeletal 만), 배치 함수 (어긋나기 · 마주나기 · 바늘잎 다발 · 빗, `TwigAt` · `LeafFace` · `KeepLod`), `EmitLeafSkeletal` 카드 비율 · 접힘 · 덮임 · 떨림, 침엽수는 잔가지 위 가지에도 바늘잎, Skeletal 가지 한도 8000
+  - `TreeDesc::ProcBark` · `BarkAccent` (저장 `bark.style` · `bark.accent`), Inspector Leaf Style · Bark Style · Accent Color, SetLook 의 `gTreeProc` (y 수피 꼴, z 잎 꼴, w 소나무 주황 높이)
+  - 셰이더 44: 잎 꼴 SDF (너도밤 · 자작 겹톱니 · 단풍 극좌표 · 소나무 부채 · 가문비 빗 — 멀면 바늘잎 픽셀 반 폭), 수피 `TreeProcBark` (판 · 골 `TreeBarkPlates` 를 종마다 값으로 + 너도밤 · 자작 매끈 식 · 껍질눈 · 밑동 검은 골, 소나무 주황), 32: 수피 무늬 색 · 잎맥 꼴 · 바늘잎 셰이딩
+  - 확인: 숨긴 편집기 6 종 (전체 · 망원 · 수피) 4 회 — 침엽수 바늘잎이 성겨 (잔가지에만 · 좁은 부채) 위 가지 바늘잎 · 부채 ±35° · 가지 수를 늘림, 너도밤 지의류 얼룩 줄임, 소나무 잔가지 주황 빼기. VRAM 단계마다 평평. `-Only plants,tessellation` 17/17 (종 메시 문제 0)
+  - 아직: 가문비 수피 비늘이 그물처럼 고르다, 1 ~ 2 m 앞에서 바늘잎 카드 모서리가 보인다, 종마다 seed 모양 고르기 (참나무만 했다)
+- 이전: 2026년 12월 4일 — **SSAO → GTAO (Unreal · HDRP 식)** (사용자 지시: "SSAO 같은 거 당연히 있어야지? 언리얼에도 비슷한 개념 있지?" → 제안한 작업을 "여기에서 진행")
+  - **미커밋** (사용자 허락 전). 문서 [SSAO](../SSAO.md) 의 3 차
+  - `Shaders/28. Ssao.fx`: 반구 표본 → GTAO (슬라이스마다 양쪽 호라이즌 · 코사인 가중 적분, 열린 값으로 나눈 비, 거리 감쇠, 깊이 0.1 % 노멀 띄움, IGN 잡음, 세기 = 보이는 몫의 2.2 × Intensity 제곱), 시간 누적의 히스토리를 둘레 3 x 3 에서 깊이로 찾기
+  - `Source/Graphics/DX11/Ssao.*`: `gGtao` (반지름의 화면 크기 · 감쇠 · 잡음 프레임), 옛 14 방향 표본 · 가림 곡선 정리, Samples = 슬라이스 × 걸음 (6 · 12 · 24)
+  - `32. InstancedBasic.fx` 의 ShadeLit: `AoMultiBounce` (알베도별 다중 반사) · `SpecularOcclusion` (Lagarde) — AO 1 이면 그대로
+  - 검사: `-Only ssao,render` 25/25 (ssao 검사 4 곳을 GTAO 에 맞춤 — 문서에 이유), 앞선 `-Only ssao,deferred,render` 에서 deferred 통과. 비용 Medium 0.24 ms (예전 0.23). 참나무: 수관 아래 35 % 픽셀이 짙어짐
+  - 다른 담당자: Shaders 28 Ssao · 32 (ShadeLit), Source/Graphics/DX11/Ssao.*, Tools/tests/run_tests.ps1 (ssao), docs/SSAO.md
+- 이전: 2026년 12월 3일 — **차세대 식생 1 단계: 참나무 (GPU 본 · 텍스처 없음 · 수피 테셀레이션 · 수관 빛 부피)** (사용자 지시: "스피드 트리같이 리얼리틱하고 GPU 본 기반의 나무 하나부터 … 텍스쳐도 코드 기반으로 · 브이램 없애고", "언리얼 5.9 참고", "참나무로 1단계", "테셀레이션 진행해", "라이팅도 언리얼엔진처럼 볼륨메트릭하게")
+  - 진행 중 · **미커밋** (사용자 허락 전). 규격 문서 [FOLIAGE_NEXTGEN](../FOLIAGE_NEXTGEN.md), Showcase 301
+  - 생성 (`TreeGenerator`): `TreeParams.Skeletal` — 가지마다 본 체인 · 본의 누적 질량 · 넓이 · 압력 중심 · 고유 진동수 (Unreal Dynamic Wind), 잎 하나하나 (송이), 판근 · collar, 잎 난수 분리 (`LR`), Skeletal 가지 난수 seed + 2, 수관 빛 부피 (`BuildCrownVolume` — 잎 밀도 격자 → 칸마다 투과 SH L1)
+  - 바람: 새 `Shaders/70. TreeWind.fx` (SimulateCS · PoseCS, RWByteAddressBuffer), `TreeRenderer` 의 SkelGroup (종마다 칸 32 개) · SimulateSkeletal
+  - 표면: `44. TreeCommon.fx` (잎 SDF · 참나무 수피 물리 단위 · 본 스키닝 · 수피 테셀레이션 공용 · 수관 빛 부피 읽기), `32. InstancedBasic.fx` (TreeBarkSurfaceProc · 잎 앞뒷면 · TreeTessDS · TreeBarkTessTech · TreeLit 의 수관 빛), `28. SsaoNormalDepth.fx` (TreeNormalDepthTessDS)
+  - 테셀레이션: LOD0 Skeletal 수피만 패치로 (본 · 깊이 프리패스, precise), 그린 뒤 `ClearTessellationShaders` (빠뜨리면 뒤 그리기가 모두 버려져 화면이 검었다 — 고침)
+  - 종: `PlantLibrary` 의 `English Oak (Next-Gen)` (Showcase, 흔함 0) — 가지 2 169 · 잎 104 832 · 본 2 341, LOD0 627 k 삼각형, 임포스터 없음 (텍스처 VRAM 0). TreeDesc: Wind Speed · Response · Stiffness · Gust, **Crown Light (Volume)** (`leaves.crownLight`, Skeletal 만 저장)
+  - 확인: 숨긴 편집기 캡처 — 본 바람 (두 장 차이), 테셀레이션 윤곽, 수관 빛 켬 · 끔 (수관 아래 · 안쪽이 어둡다), 볼륨 안개 빛줄기, VRAM 단계마다 평평 (+740 MB, 늘지 않음). seed 1 ~ 4 모양 비교 → seed 3 꼴을 기본으로. `-Only plants,pcg,tessellation` 25/25 (plants · tessellation 은 첫 시도가 시간 문제 — 셰이더 32 다시 컴파일 36 초 동안 `pcg info` 빈 답 · 캡처 없음 — 로 다시 돌아 통과). SSAO (Volume 기본 켬) 는 나무에도 들어가지만 약하다 — 줄기 밑동 켬 · 끔 차이 0.4 % 픽셀 (환경광만 가리고 해가 대부분이라)
+  - 아직: 나무 움직임 벡터, 먼 표현 (텍스처 없는), 바람 방향마다 공유 시뮬레이션, 그림자 패스 테셀레이션, OpenGL precise 일치, 수피 판이 아래에서 보면 비늘처럼 둥글다 (금 모양)
+  - 다른 담당자: Source/Scene (TreeGenerator · TreeDesc · TreeRenderer · PlantLibrary), Shaders 28 · 32 · 44 · 새 70, docs (FOLIAGE_NEXTGEN 새 · VEGETATION)
+- 이전: 2026년 12월 3일 — **저장소 위치를 E:\LISZTRA 로 · 용량 정리** (사용자 지시: "이 프로젝트도 리스트라 프로젝트이므로 경로 개선 · 불필요하게 용량만 차지하는 것 정리, 드라이브는 E 유지")
   - 옮김: 엔진 `E:\GitHub\Nova-Game-Engine` → `E:\LISZTRA\Nova-Game-Engine`, 사이트 → `E:\LISZTRA\Nova-Game-Engine-Site`, 검사 프로젝트 `E:\NovaTest` → `E:\LISZTRA\NovaTest` (사용자 선택). `E:\NovaAssets` (애니메이션 라이브러리) 는 그대로
     - 세션 작업 폴더라 `.git` 은 데스크톱 앱이 지켜봐 옮기기가 막혀 robocopy 로 복사 (fsck 정상) — 옛 `E:\GitHub\Nova-Game-Engine\.git` 는 세션이 떠난 뒤 지운다
     - 경로 고침 18 파일: 검사 스크립트 기본 프로젝트 (`run_tests` · `android*` · `city_scene.py` · `bake_prefabs`), `Tools/unity_import` 예시, docs (AGENTS · AI_COLLABORATION · NOVA_HUB · VFX_GRAPH · WEATHER · examples). 역사 기록 (AGENT_HANDOFF · 상태 문서의 지난 항목 · Codex 상태 문서) 은 그대로

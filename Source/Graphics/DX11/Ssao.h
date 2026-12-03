@@ -3,9 +3,9 @@
 class VolumeStack;
 
 // 화면 공간 앰비언트 오클루전 (Volume 의 Screen Space Ambient Occlusion — Unity URP 의 SSAO 와 같은 값들).
-//  깊이 프리패스가 그린 뷰 노멀 · 깊이 → AO (반 또는 전체 해상도, 노멀 쪽 반구의 표본) → 시간 누적 (지난 프레임을 되돌려 섞기)
+//  깊이 프리패스가 그린 뷰 노멀 · 깊이 → AO (반 또는 전체 해상도, GTAO — Unreal · HDRP 와 같은 호라이즌 적분) → 시간 누적 (지난 프레임을 되돌려 섞기)
 //  → 가장자리를 지키는 흐림 → 전체 해상도로 (깊이 · 노멀이 비슷한 텍셀만 — 윤곽 후광 없음).
-//  32. InstancedBasic 의 ShadeLit 이 환경광에 곱하고, Direct Lighting Strength 만큼 직접광에도 곱한다.
+//  32. InstancedBasic 의 ShadeLit 이 환경광에 곱하고 (알베도에 따른 다중 반사 · 반사광 가림), Direct Lighting Strength 만큼 직접광에도 곱한다.
 //  꺼져 있으면 AO 맵을 흰색으로 (가림 없음) 지우고 계산하지 않는다
 class Ssao
 {
@@ -13,16 +13,17 @@ public:
 	struct Settings
 	{
 		bool Enabled = true;
-		float Intensity = 1.0f;                // 가려짐 세기 (0 = 없음)
-		float Radius = 0.5f;                   // 표본 반지름 (m, 뷰 공간)
+		float Intensity = 1.0f;                // 가려짐 세기: 보이는 몫의 2.2 × Intensity 제곱 (0 = 없음, 1 = Unreal · XeGTAO 기본)
+		float Radius = 0.5f;                   // 호라이즌을 찾는 반지름 (m, 뷰 공간)
 		float DirectLightingStrength = 0.25f;  // 직접광에도 곱하는 몫 (0 = 환경광만, 1 = 모두)
-		int Samples = 1;                       // 0 Low (4) · 1 Medium (8) · 2 High (14)
+		int Samples = 1;                       // 슬라이스 × 쪽마다 걸음: 0 Low 1 × 3 · 1 Medium 2 × 3 · 2 High 3 × 4
 		float FalloffDistance = 100.0f;        // 카메라에서 이 거리까지 (끝 20 % 에서 사라진다)
 		bool TemporalAccumulation = true;      // 프레임마다 표본을 돌려 지난 결과와 섞는다 (HDRP 와 같음 — TAA 와 함께면 윤곽도 부드럽다)
 		bool FullResolution = false;           // AO 를 전체 해상도로 (기본 = 반 — URP 의 Downsample)
 
 		bool Active() const { return Enabled && Intensity > 0.0f; }
-		static int SampleCount(int samples) { return samples <= 0 ? 4 : (samples == 1 ? 8 : 14); }
+		// 픽셀마다 깊이 표본 수 (2 × 슬라이스 × 걸음): 6 · 12 · 24
+		static int SampleCount(int samples) { return samples <= 0 ? 6 : (samples == 1 ? 12 : 24); }
 		// 히스토리를 이어 써도 되는 같은 값인가 (바뀌면 버린다 — 옛 값의 AO 가 남아 흐르지 않게)
 		bool SameHistory(const Settings& o) const;
 		// Volume 을 섞은 값 (Screen Space Ambient Occlusion — 없으면 기본값)
@@ -77,7 +78,6 @@ private:
 	void BuildFullScreenQuad();
 	void BuildTextureViews();
 	void BuildRandomVectorTexture();
-	void BuildOffsetVectors();
 
 	ComPtr<GfxDevice> _device;
 	ComPtr<GfxContext> _deviceContext;
@@ -102,7 +102,6 @@ private:
 	uint32 _renderTargetWidth = 0;
 	uint32 _renderTargetHeight = 0;
 
-	XMFLOAT4 _offsets[14];
 	D3D11_VIEWPORT _aoViewport = {};
 	D3D11_VIEWPORT _fullViewport = {};
 	Settings _last;

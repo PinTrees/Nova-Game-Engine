@@ -1,6 +1,7 @@
 //=============================================================================
 // 28. Ssao.fx — 화면 공간 앰비언트 오클루전 (Volume 의 Screen Space Ambient Occlusion)
-//  1) Ssao     : AO (계산 크기 = 반 또는 전체 해상도) — 노멀 쪽 반구의 표본이 깊이에 막히는 만큼
+//  1) Ssao     : AO (계산 크기 = 반 또는 전체 해상도) — GTAO (Ground Truth AO, Jimenez 2016 · Unreal 의 GTAO · HDRP 의 Ambient Occlusion):
+//                화면 방향 슬라이스마다 양쪽 호라이즌 (깊이가 막는 가장 높은 각) 을 찾아 코사인 가중으로 보이는 몫을 적분
 //  2) Temporal : 지난 프레임 결과를 이번 자리로 되돌려 섞는다 (깊이가 맞을 때만, 이웃 범위로 자름) — 표본이 프레임마다 돈다
 //  3) (28. SsaoBlur) 가장자리를 지키는 흐림
 //  4) Upsample : 전체 해상도로 — 깊이 · 노멀이 비슷한 AO 텍셀만 섞는다 (윤곽 후광 없음)
@@ -18,8 +19,11 @@ cbuffer cbPerFrame
     float gOcclusionFadeStart = 0.2f;
     float gOcclusionFadeEnd = 2.0f;
     float gSurfaceEpsilon = 0.05f;
-    float4 gSsaoParams = float4(1.0f, 100.0f, 0.0f, 0.0f);   // x 세기, y Falloff Distance (m — 끝 20 % 에서 사라진다), zw 무작위 무늬 이동 (프레임마다)
+    float4 gSsaoParams = float4(1.0f, 100.0f, 0.0f, 0.0f);   // x 세기 (보이는 몫의 2.2 × x 제곱), y Falloff Distance (m — 끝 20 % 에서 사라진다), zw 무작위 무늬 이동 (프레임마다)
     float4 gAoSize = float4(1.0f, 1.0f, 1.0f, 1.0f);          // xy 계산 크기 (텍셀), z 전체 해상도 픽셀 / 계산 텍셀 (1 · 2)
+    // GTAO: x 깊이 1 m 에서 1 m 가 전체 해상도 몇 픽셀 (½ 높이 × 투영 _22), y · z 거리 감쇠 (가림 = saturate(거리 × y + z) — 반지름의 61.5 % 에서 0 까지),
+    //  w 잡음 프레임 (시간 누적이면 0 ~ 63, 아니면 0)
+    float4 gGtao = float4(500.0f, -3.25f, 2.6f, 0.0f);
 
     // Temporal
     float4x4 gCurViewToPrevClip;   // 이번 뷰 공간 → 지난 프레임 클립 (그 프레임의 지터 투영)
@@ -96,56 +100,111 @@ float3 ViewDirAt(int2 aoPixel)
     return float3(lerp(gFrustumCorners[1].x, gFrustumCorners[2].x, uv.x), lerp(gFrustumCorners[1].y, gFrustumCorners[0].y, uv.y), 1.0f);
 }
 
-// distZ (p 와 막는 점 r 의 깊이 차) 에 따른 가림: Epsilon 안쪽은 같은 면, Fade Start ~ End 에서 줄어든다
-float OcclusionFunction(float distZ)
+// 전체 해상도 픽셀의 뷰 위치 (그 픽셀 가운데의 방향 × 깊이 — 깊이를 읽은 자리와 방향이 같은 픽셀). 화면 밖 = 아주 멀리 (가리지 않는다)
+float3 ViewPosAtFull(int2 px, int2 size)
 {
-    float occlusion = 0.0f;
-    if (distZ > gSurfaceEpsilon)
-    {
-        float fadeLength = gOcclusionFadeEnd - gOcclusionFadeStart;
-        occlusion = saturate((gOcclusionFadeEnd - distZ) / fadeLength);
-    }
-    return occlusion;
+    float z = 1e5f;
+    if (all(px >= 0) && all(px < size))
+        z = gNormalDepthMap.Load(int3(px, 0)).w;
+    float2 uv = (float2(px) + 0.5f) / float2(size);
+    return z * float3(lerp(gFrustumCorners[1].x, gFrustumCorners[2].x, uv.x), lerp(gFrustumCorners[1].y, gFrustumCorners[0].y, uv.y), 1.0f);
 }
 
-float4 PS(VertexOut pin, uniform int gSampleCount) : SV_Target
+static const float kGtaoPi = 3.14159265f;
+
+// Interleaved Gradient Noise (Jimenez 2014) — 0 ~ 1
+float GtaoNoise(float2 p)
 {
-    // 이 텍셀의 뷰 노멀 · 깊이 → 뷰 위치 p = (깊이 / 방향 z) × 방향
-    float4 normalDepth = NormalDepthAt(int2(pin.PosH.xy));
-    float3 n = normalDepth.xyz;
+    return frac(52.9829189f * frac(dot(p, float2(0.06711056f, 0.00583715f))));
+}
+static const float kGtaoHalfPi = 1.57079633f;
+
+// GTAO — 슬라이스 gSlices 개 × 쪽마다 걸음 gSteps 개 (Volume 의 Samples: Low 1 × 3 · Medium 2 × 3 · High 3 × 4).
+//  슬라이스 = 시선 V 와 화면 방향 ω 가 이루는 평면. 그 평면에 노멀을 내린 각 n 둘레로, 양쪽 호라이즌 각 h0 · h1 사이의 코사인 가중 적분
+//  (Jimenez 2016 의 식). 슬라이스 하나의 값은 면이 시선에 비스듬할수록 크게 흔들린다 (75° 면: 0.26 ~ 1.52, 평균 1) — 가리지 않았을 때의
+//  값 (cos n + n sin n) 으로 나눈 비 (Σ 보임 / Σ 열림) 로 모은다: 평평한 면은 슬라이스 각과 상관없이 정확히 1 (예전처럼 0 ~ 1 로 자르면
+//  1 넘는 슬라이스만 잘려 평평한 바닥 · 비스듬한 면이 옅게 가려졌다). 표본은 반지름 (m) 의 화면 크기 안에서 가까운 쪽에 몰리고 (s²), 거리 감쇠로 반지름 밖 물체는 가리지 않는다
+//  (앞에 떠 있는 물체의 윤곽에 후광이 생기지 않게). 슬라이스 각 · 걸음 위치는 픽셀마다 무작위, 시간 누적이면 프레임마다 옮긴다
+float4 PS(VertexOut pin, uniform int gSlices, uniform int gSteps) : SV_Target
+{
+    int2 pix = int2(pin.PosH.xy);
+    float4 normalDepth = NormalDepthAt(pix);
     float pz = normalDepth.w;
     if (pz > 1e4f)
         return 1.0f;   // 하늘 · 빈 곳
-    float3 p = pz * ViewDirAt(int2(pin.PosH.xy));
+    float3 N = normalize(normalDepth.xyz + float3(0.0f, 0.0f, -1e-5f));
+    float3 p = pz * ViewDirAt(pix);
+    float3 V = normalize(-p);
+    // 깊이 · 노멀 맵은 RGBA16F — 반정밀 깊이의 계단이 평평한 면을 스스로 가리지 않게 중심을 노멀 쪽으로 (깊이의 0.1 %)
+    p += N * (pz * 0.001f + 0.0005f);
 
-    // 픽셀마다 무작위 방향 (시간 누적이면 프레임마다 무늬를 옮긴다)
-    float3 randVec = normalize(2.0f * gRandomVecMap.SampleLevel(samRandomVec, pin.PosH.xy / 256.0f + gSsaoParams.zw, 0.0f).rgb - 1.0f + 1e-4f);
+    uint fw, fh;
+    gNormalDepthMap.GetDimensions(fw, fh);
+    const int2 size = int2(fw, fh);
+    const float2 center = float2(pix * (int)gAoSize.z) + 0.5f;   // 대표 픽셀 가운데 (전체 해상도 픽셀)
+    const float radiusPx = gGtao.x * gOcclusionRadius / pz;       // 반지름의 화면 크기 (전체 해상도 픽셀)
+    if (radiusPx < 1.0f)
+        return 1.0f;   // 픽셀보다 작다 (아주 멀리)
+    const float minS = 1.3f / radiusPx;                           // 첫 표본은 이웃 픽셀부터 (자기 자신을 읽지 않게)
 
-    float occlusionSum = 0.0f;
+    // 픽셀마다 슬라이스 각 · 걸음 위치: Interleaved Gradient Noise — 이웃 텍셀끼리 고르게 흩어져 (흰 잡음보다) 가장자리를 지키는 흐림이
+    //  좁은 면 (비스듬한 옆면 · 윤곽) 에서도 잘 평균한다. 시간 누적이면 프레임마다 옮긴다 (IGN 의 프레임 이동 5.588238)
+    const float2 np = pin.PosH.xy + 5.588238f * gGtao.w;
+    const float2 noise = float2(GtaoNoise(np), GtaoNoise(np.yx + float2(17.0f, 31.0f)));
+
+    float visibility = 0.0f, openSum = 0.0f;
     [unroll]
-    for (int i = 0; i < gSampleCount; ++i)
+    for (int slice = 0; slice < gSlices; ++slice)
     {
-        // 고르게 퍼진 방향을 무작위 방향으로 반사 → 노멀 쪽 반구로
-        float3 offset = reflect(gOffsetVectors[i].xyz, randVec);
-        float flip = sign(dot(offset, n));
-        float3 q = p + flip * gOcclusionRadius * offset;
-
-        // q 를 화면에 → 그 자리의 가장 가까운 깊이 rz, 시선 위의 점 r
-        float4 projQ = mul(float4(q, 1.0f), gViewToTexSpace);
-        projQ /= projQ.w;
-        float rz = gNormalDepthMap.SampleLevel(samNormalDepth, projQ.xy, 0.0f).a;
-        float3 r = (rz / q.z) * q;
-
-        // r 이 p 의 면 앞에 있을수록, 가까울수록 가린다
-        float distZ = p.z - r.z;
-        float dp = max(dot(n, normalize(r - p)), 0.0f);
-        occlusionSum += dp * OcclusionFunction(distZ);
+        const float phi = (slice + noise.x) * (kGtaoPi / gSlices);
+        const float cosPhi = cos(phi), sinPhi = sin(phi);
+        const float2 omega = float2(cosPhi, -sinPhi) * radiusPx;   // 화면 (아래가 +y)
+        const float3 dirVec = float3(cosPhi, sinPhi, 0.0f);         // 뷰 (위가 +y)
+        const float3 orthoDir = dirVec - dot(dirVec, V) * V;
+        const float3 axis = normalize(cross(orthoDir, V) + float3(1e-6f, 0.0f, 0.0f));
+        const float3 projN = N - axis * dot(N, axis);
+        const float projLen = length(projN);
+        const float signN = dot(orthoDir, projN) >= 0.0f ? 1.0f : -1.0f;
+        const float cosN = saturate(dot(projN, V) / max(projLen, 1e-5f));
+        const float n = signN * acos(cosN);
+        // 호라이즌의 바닥 (면 자체) — 표본이 멀어 감쇠되면 이쪽으로
+        const float lowCos0 = cos(n + kGtaoHalfPi);
+        const float lowCos1 = cos(n - kGtaoHalfPi);
+        float horizonCos0 = lowCos0, horizonCos1 = lowCos1;
+        [unroll]
+        for (int st = 0; st < gSteps; ++st)
+        {
+            float t = (st + noise.y) / gSteps;
+            t = t * t + minS;   // 가까운 쪽에 몰림
+            const float2 off = omega * t;
+            const float3 d0 = ViewPosAtFull(int2(floor(center + off)), size) - p;
+            const float3 d1 = ViewPosAtFull(int2(floor(center - off)), size) - p;
+            const float l0 = length(d0), l1 = length(d1);
+            const float c0 = lerp(lowCos0, dot(d0, V) / max(l0, 1e-5f), saturate(l0 * gGtao.y + gGtao.z));
+            const float c1 = lerp(lowCos1, dot(d1, V) / max(l1, 1e-5f), saturate(l1 * gGtao.y + gGtao.z));
+            horizonCos0 = max(horizonCos0, c0);
+            horizonCos1 = max(horizonCos1, c1);
+        }
+        // 호라이즌 각 (−ω 쪽 h0, +ω 쪽 h1), 노멀 반구 안으로
+        float h0 = -acos(clamp(horizonCos1, -1.0f, 1.0f));
+        float h1 = acos(clamp(horizonCos0, -1.0f, 1.0f));
+        h0 = n + clamp(h0 - n, -kGtaoHalfPi, kGtaoHalfPi);
+        h1 = n + clamp(h1 - n, -kGtaoHalfPi, kGtaoHalfPi);
+        const float sinN = sin(n);
+        const float arc0 = (cosN + 2.0f * h0 * sinN - cos(2.0f * h0 - n)) * 0.25f;
+        const float arc1 = (cosN + 2.0f * h1 * sinN - cos(2.0f * h1 - n)) * 0.25f;
+        visibility += projLen * (arc0 + arc1);
+        openSum += projLen * (cosN + n * sinN);   // 가리지 않았을 때 (호라이즌 = 면, h = n ± π/2)
     }
-    occlusionSum /= gSampleCount;
+    visibility = saturate(visibility / max(openSum, 1e-4f));
+    // 반지름이 몇 픽셀밖에 안 되면 (멀리) 옅게 — 반짝임 없이
+    visibility = lerp(1.0f, visibility, saturate((radiusPx - 1.0f) * 0.5f));
 
-    // 세기 × 가림, 카메라에서 Falloff Distance 끝 20 % 에서 사라진다
-    float fade = saturate((gSsaoParams.y - pz) / max(gSsaoParams.y * 0.2f, 1e-3f));
-    return saturate(1.0f - occlusionSum * gSsaoParams.x * fade);
+    // 세기: 보이는 몫의 (2.2 × Intensity) 제곱 — Intensity 1 = Unreal 의 AO Power 2 · XeGTAO 의 Final Value Power 2.2 (물리값보다 접촉이 짙다),
+    //  0 = 없음. 카메라에서 Falloff Distance 끝 20 % 에서 사라진다
+    const float ao = pow(max(visibility, 1e-4f), 2.2f * gSsaoParams.x);
+    const float fade = saturate((gSsaoParams.y - pz) / max(gSsaoParams.y * 0.2f, 1e-3f));
+    return lerp(1.0f, ao, fade);
 }
 
 // 시간 누적: r = 섞인 AO, g = 이 텍셀의 뷰 깊이 (다음 프레임의 같은 면 판정)
@@ -196,10 +255,31 @@ float4 PS_Temporal(VertexOut pin) : SV_Target
         }
         if (prev.w > 1e-3f && all(uv >= 0.0f) && all(uv <= 1.0f))
         {
-            float2 h = gAoHistory.SampleLevel(samPointClamp, uv, 0.0f).rg;
-            // 같은 면이었나 (가려졌다 드러난 곳 · 다른 물체면 버린다)
-            if (abs(h.g - expectZ) < tolerance)
-                result = lerp(raw, clamp(h.r, lo, hi), gTemporal.x);
+            // 같은 면이었나 (가려졌다 드러난 곳 · 다른 물체면 버린다). 그 텍셀이 다른 면이면 둘레 3 x 3 에서 깊이가 가장 맞는 히스토리 —
+            //  반 해상도 윤곽 텍셀은 지터마다 대표 픽셀이 앞 · 뒤 면을 오가 히스토리가 버려지고 매 프레임 새 잡음 (GTAO 의 짙은 접촉이 깜빡였다)
+            const int2 hp = clamp(int2(uv * gAoSize.xy), int2(0, 0), int2(gAoSize.xy) - 1);
+            float2 best = gAoHistory.Load(int3(hp, 0)).rg;
+            float bestErr = abs(best.g - expectZ);
+            if (bestErr >= tolerance)
+            {
+                [unroll]
+                for (int j = -1; j <= 1; ++j)
+                {
+                    [unroll]
+                    for (int i = -1; i <= 1; ++i)
+                    {
+                        const float2 h = gAoHistory.Load(int3(clamp(hp + int2(i, j), int2(0, 0), int2(gAoSize.xy) - 1), 0)).rg;
+                        const float err = abs(h.g - expectZ);
+                        if (err < bestErr)
+                        {
+                            bestErr = err;
+                            best = h;
+                        }
+                    }
+                }
+            }
+            if (bestErr < tolerance)
+                result = lerp(raw, clamp(best.r, lo, hi), gTemporal.x);
         }
     }
     return float4(result, pz, 0.0f, 0.0f);
@@ -235,14 +315,14 @@ float4 PS_Upsample(VertexOut pin) : SV_Target
     return float4(wsum > 1e-4f ? sum / wsum : best, 0.0f, 0.0f, 0.0f);   // 모두 다른 면이면 가장 가까운 깊이의 것
 }
 
-// 표본 수 = Volume 의 Samples (Low 4 · Medium 8 · High 14)
+// Volume 의 Samples = 슬라이스 × 쪽마다 걸음 (표본 = 2 × 슬라이스 × 걸음): Low 1 × 3 (6) · Medium 2 × 3 (12) · High 3 × 4 (24)
 technique11 Ssao
 {
     pass P0
     {
         SetVertexShader(CompileShader(vs_5_0, VS()));
         SetGeometryShader(NULL);
-        SetPixelShader(CompileShader(ps_5_0, PS(8)));
+        SetPixelShader(CompileShader(ps_5_0, PS(2, 3)));
     }
 }
 
@@ -252,7 +332,7 @@ technique11 SsaoLow
     {
         SetVertexShader(CompileShader(vs_5_0, VS()));
         SetGeometryShader(NULL);
-        SetPixelShader(CompileShader(ps_5_0, PS(4)));
+        SetPixelShader(CompileShader(ps_5_0, PS(1, 3)));
     }
 }
 
@@ -262,7 +342,7 @@ technique11 SsaoHigh
     {
         SetVertexShader(CompileShader(vs_5_0, VS()));
         SetGeometryShader(NULL);
-        SetPixelShader(CompileShader(ps_5_0, PS(14)));
+        SetPixelShader(CompileShader(ps_5_0, PS(3, 4)));
     }
 }
 
