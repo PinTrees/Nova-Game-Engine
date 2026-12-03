@@ -2,7 +2,7 @@
 #  해가 지면 가로등 (NightLight) 이 하나씩 켜지고 창문이 밝아진다. 반사 프로브는 30 게임 분마다 다시 찍혀 젖은 길 · 거울 구에 밤 하늘과 등불이 비친다.
 #  에디터를 프로젝트로 연 뒤: powershell build_street_scene.ps1 -Project <프로젝트 폴더> [-Nova <nova.exe 경로>]
 #  (패키지 com.nova.daynight · com.nova.weather 를 넣는다 — 이미 있으면 그대로)
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Nova = 'nova', [string]$Folder = 'DayNightStreet')
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Nova = 'nova', [string]$Folder = 'DayNightStreet')
 $nova = $Nova
 # 그 프로젝트를 연 에디터에만 보낸다 (--project)
 function N { param([Parameter(ValueFromRemainingArguments = $true)][string[]]$a) $o = & $nova @a --project $Project 2>&1 | Out-String; if ($o -match 'error|unknown|usage') { Write-Host "!! $($a -join ' ') -> $($o.Trim())" }; return $o }

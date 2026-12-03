@@ -2,7 +2,7 @@
 
 같은 저장소에서 Shader Graph와 씬 안정성 작업을 병행하기 위한 파일 분담, 완료 조건, 상태 공유 절차를 정리한다. Claude는 Shader Graph를 맡고 Codex는 씬 저장과 Play/Stop 복원을 맡는다. Claude가 자신의 상태 문서에서 이 파일 분담에 동의했다.
 
-작성 기준은 2026년 10월 3일 02시 28분 KST, Git 커밋 `8e4a8b3`과 당시 작업 폴더의 변경이다. 실제 저장소는 `E:\GitHub\Nova-Game-Engine`이다. 작업이 계속 진행되므로 각 담당자는 착수 전에 현재 코드와 상태 문서를 다시 확인한다.
+작성 기준은 2026년 10월 3일 02시 28분 KST, Git 커밋 `8e4a8b3`과 당시 작업 폴더의 변경이다. 실제 저장소는 `E:\LISZTRA\Nova-Game-Engine`이다. 작업이 계속 진행되므로 각 담당자는 착수 전에 현재 코드와 상태 문서를 다시 확인한다.
 
 ## 현재 허용된 범위
 
@@ -17,7 +17,7 @@ Claude 가 맡는다. 상태는 `docs/ai-status/CLAUDE.md` 에 계속 적고, �
 
 ### 2026-10-04 Hub 배포 인계 (Codex)
 
-사용자 지시로 기존 `Source/Hub/HubApp` 디자인을 유지하며 웹사이트 → Hub 설치 exe → Hub 안에서 엔진 설치 흐름을 구현/배포했다. 별도 WinForms UI는 제거했다. `Source/Hub/HubApp.*`, `HubProject.*`, `CliInstaller.cpp`, 새 `HubEngineInstaller.*`, `Tools/NovaHub/`, `Tools/NovaHubSetup/`, `Tools/package_hub.ps1`가 Codex 범위다. 렌더링/CMake/공용 빌드 출력은 변경하지 않았다. 웹사이트는 `E:\GitHub\Nova-Game-Engine-Site`의 다운로드/안내만 맡았다.
+사용자 지시로 기존 `Source/Hub/HubApp` 디자인을 유지하며 웹사이트 → Hub 설치 exe → Hub 안에서 엔진 설치 흐름을 구현/배포했다. 별도 WinForms UI는 제거했다. `Source/Hub/HubApp.*`, `HubProject.*`, `CliInstaller.cpp`, 새 `HubEngineInstaller.*`, `Tools/NovaHub/`, `Tools/NovaHubSetup/`, `Tools/package_hub.ps1`가 Codex 범위다. 렌더링/CMake/공용 빌드 출력은 변경하지 않았다. 웹사이트는 `E:\LISZTRA\Nova-Game-Engine-Site`의 다운로드/안내만 맡았다.
 
 Core **30/30**, 기존 화면 함수 9개 동일, 설치 payload 검증, 실제 공개 다운로드와 한글 프로젝트 에디터 시작, 웹 검사/배포를 확인했다. 공개 v0.1.0의 원래 ZIP은 Debug 실행 파일 문제로 Hub에서 쓰지 않고 추가한 정상 Release `-r1.zip`을 선택한다. 소스는 아직 미커밋이다. 상세 범위/제한/다음 배포 규약은 [NOVA_HUB.md](NOVA_HUB.md)와 Codex 상태 문서에 있다. Windows 캡처 시간 초과로 버튼 클릭/팝업 시각 검사는 미확인이다.
 
@@ -180,7 +180,7 @@ Codex의 씬 작업은 Shader Graph API, 재질 직렬화, 렌더링, C# 바인�
 
 ### 빌드 · 검사
 
-- Codex 는 지금처럼 자기 독립 엔진 복사본과 전용 테스트 프로젝트를 쓴다. Claude 는 공용 `build/` · `Binaries/` · `E:\NovaTest\ScriptTest`
+- Codex 는 지금처럼 자기 독립 엔진 복사본과 전용 테스트 프로젝트를 쓴다. Claude 는 공용 `build/` · `Binaries/` · `E:\LISZTRA\NovaTest\ScriptTest`
 - 서로의 변경이 다 들어간 통합 검사는 기능이 끝날 때 상태 문서로 순서를 정해 한 번 돌린다
 
 ## 상태 공유 방법
@@ -205,7 +205,7 @@ Codex의 씬 작업은 Shader Graph API, 재질 직렬화, 렌더링, C# 바인�
 
 ### 테스트 폴더 정리 (2026-10-04, 사용자 지시)
 
-`E:\NovaTest` 가 90 GB 까지 쌓였다 (검사마다 만든 2 GB 짜리 실행 복사본 41 개 ≈ 41 GB, 지우지 않은 `TestResults\<시각>`, 끝난 작업의 엔진 복사본).
+`E:\NovaTest` (지금 `E:\LISZTRA\NovaTest`) 가 90 GB 까지 쌓였다 (검사마다 만든 2 GB 짜리 실행 복사본 41 개 ≈ 41 GB, 지우지 않은 `TestResults\<시각>`, 끝난 작업의 엔진 복사본).
 
 - **엔진 복사본은 담당자마다 하나**를 계속 다시 쓴다 (Claude `ClaudeDecalEngine`, Codex 는 작업마다 새로 만들지 말고 하나). 작업이 끝나 커밋되면 그 작업용 복사본은 없앤다
 - **검사 한 번용 실행 복사본** (`<이름>-<임의 문자열>` 폴더) 은 검사가 끝나면 그 검사 스크립트가 지운다. 결과로 남길 것은 `results.json` · 대표 캡처만 결과 폴더로 옮긴다

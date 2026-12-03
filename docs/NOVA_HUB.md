@@ -59,7 +59,7 @@ Unity 의 "Android Build Support" 모듈처럼, Hub 의 **설치** 탭에서 안
 - `Tools/NovaHub/Core/`: 공개 버전 목록, 다운로드/검증/압축 해제/설치 등록과 제거. 프로젝트 데이터 형식도 검사한다.
 - `Tools/NovaHub/Service/`: 화면이 없는 `NovaHubService.exe`. 공식 목록에서 버전을 다시 확인한 뒤 Core를 호출한다.
 - `Tools/NovaHubSetup/`, `Tools/package_hub.ps1`: 기존 native Hub를 별도 설치 exe로 묶는다.
-- 웹사이트 저장소: `E:\GitHub\Nova-Game-Engine-Site`. 다운로드 버튼/시작 안내/FAQ/문서/선택적 소스 빌드 요구사항을 수정했다.
+- 웹사이트 저장소: `E:\LISZTRA\Nova-Game-Engine-Site`. 다운로드 버튼/시작 안내/FAQ/문서/선택적 소스 빌드 요구사항을 수정했다.
 
 현재 Hub 화면은 기존 `NovaCore.dll` 안에 있다. 설치 묶음에 이 DLL과 Hub 리소스를 포함하고 기존 Launcher를 `NovaHub.exe`로 사용한다. 엔진 실행 파일, 엔진 셰이더/에셋/패키지/스크립팅 SDK는 Hub 묶음에 포함하지 않는다. 설치 서비스가 내려받는 엔진 ZIP은 별도이다. native UI를 더 작은 라이브러리로 분리하는 최적화는 이후 작업이다.
 
@@ -80,10 +80,10 @@ Unity 의 "Android Build Support" 모듈처럼, Hub 의 **설치** 탭에서 안
 ```powershell
 # EngineRoot는 담당 Hub 변경을 반영한 별도 Release 빌드다.
 # 개발 검사 전용. 공개 배포는 아래 코드 서명 설정을 사용한다.
-./Tools/package_hub.ps1 -EngineRoot E:/NovaTest/<별도엔진> -Out E:/NovaTest/<새Hub출력> -AllowUnsigned
-dotnet run --project Tools/NovaHub/Tests -c Release -- E:/NovaTest/<새검사폴더>
+./Tools/package_hub.ps1 -EngineRoot E:/LISZTRA/NovaTest/<별도엔진> -Out E:/LISZTRA/NovaTest/<새Hub출력> -AllowUnsigned
+dotnet run --project Tools/NovaHub/Tests -c Release -- E:/LISZTRA/NovaTest/<새검사폴더>
 # 실제 공개 엔진 다운로드까지 검사
-dotnet run --project Tools/NovaHub/Tests -c Release -- E:/NovaTest/<새공개검사폴더> --live
+dotnet run --project Tools/NovaHub/Tests -c Release -- E:/LISZTRA/NovaTest/<새공개검사폴더> --live
 ```
 
 `--test-install <새폴더>`는 설치 파일 검사 전용이다. 바로가기/사용자 기본 목록을 변경하지 않는다. native Hub 검사에는 `NOVA_HUB_STATE_DIR`와 `NOVA_HUB_ENGINE_ROOT`로 별도 목록/엔진 경로를 지정한다. 서비스 요청은 `--request <request.json>`이고 결과/진행률/취소 파일은 그 요청의 작업 폴더 안에 둔다.
@@ -120,7 +120,7 @@ CLI 경로 보완 뒤 Hub 설치 exe도 다시 검증하고 이 작업에서 올
 `Tools/NovaHub/signing/artifact-signing.sample.json`을 저장소 밖의 개인 설정 파일로 복사하고 실제 계정/프로필로 바꾼다. Endpoint는 계정 생성 지역과 일치해야 한다. 샘플은 Korea Central이다. Azure 로그인 또는 운영 환경의 관리/워크로드 인증을 사용하고, 비밀 키를 저장소에 넣지 않는다. 샘플은 자동 브라우저 로그인을 제외한다.
 
 ```powershell
-./Tools/package_hub.ps1 -EngineRoot E:/NovaTest/<별도엔진> -Out E:/NovaTest/<새Hub출력> `
+./Tools/package_hub.ps1 -EngineRoot E:/LISZTRA/NovaTest/<별도엔진> -Out E:/LISZTRA/NovaTest/<새Hub출력> `
     -SigningDlib '<공식 클라이언트의 x64 Azure.CodeSigning.Dlib.dll>' `
     -SigningMetadata '<저장소 밖 metadata.json>' `
     -ExpectedPublisher '<승인된 인증서에 표시되는 게시자 이름>'
@@ -131,7 +131,7 @@ CLI 경로 보완 뒤 Hub 설치 exe도 다시 검증하고 이 작업에서 올
 공인 코드 서명 인증서와 연결된 개인 키/하드웨어 토큰을 Windows `My` 인증서 저장소에 준비한 경우 아래처럼 정확한 인증서 지문으로 선택한다. PFX 암호를 명령 인수에 넣거나 개인 키를 Git 저장소에 복사하는 흐름은 제공하지 않는다.
 
 ```powershell
-./Tools/package_hub.ps1 -EngineRoot E:/NovaTest/<별도엔진> -Out E:/NovaTest/<새Hub출력> `
+./Tools/package_hub.ps1 -EngineRoot E:/LISZTRA/NovaTest/<별도엔진> -Out E:/LISZTRA/NovaTest/<새Hub출력> `
     -CertificateThumbprint '<인증서의 40자리 SHA1 지문>' `
     -CertificateStore CurrentUser -ExpectedPublisher '<검증된 게시자 이름>'
 ```

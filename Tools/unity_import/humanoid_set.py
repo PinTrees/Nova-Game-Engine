@@ -1,7 +1,7 @@
 """휴머노이드 공용 애니메이션 세트 — 애니메이션 라이브러리에서 고른 클립을 프로젝트에 넣고
 플레이어 · NPC 가 함께 쓰는 Animator Controller 와 C# 도우미를 만든다.
 
-    python -I Tools/unity_import/humanoid_set.py --package E:\\NovaAssets\\AnimationLibrary --project E:\\NovaTest\\OpenWorld
+    python -I Tools/unity_import/humanoid_set.py --package E:\\NovaAssets\\AnimationLibrary --project E:\\LISZTRA\\NovaTest\\OpenWorld
 
 만드는 것 (프로젝트 안):
   Assets/Animations/Humanoid/<묶음>/<상태 이름>.fbx      고른 클립 (상태 이름으로 바꿔 복사)

@@ -3,7 +3,7 @@
 #  1) 에디터: GLES 셰이더 + 검사 씬 (큰 벽 뒤 상자 100 · 앞 상자 3 · 캐릭터 2 · 나무) → 게임 데이터 + DX11 기준 그림
 #  2) APK (Android/build.py) → 설치
 #  3) 기기의 scene 검사 (화면 없이 30 프레임) 를 오클루전 켬 · 끔으로 → NOVA_TEST 줄의 occlusion 통계 + 두 그림이 같은지 · DX11 과 같은지
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidOcclusion.scene')
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidOcclusion.scene')
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:Project = $Project
 $ErrorActionPreference = 'Continue'

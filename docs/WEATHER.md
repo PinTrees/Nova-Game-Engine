@@ -87,7 +87,7 @@ nova weather save --path Assets/Weather/Mine.weather
 
 ## 데모
 
-새 프로젝트 (예: `E:\NovaTest\WeatherDemo`) 에 [docs/examples/weather](examples/weather) 의 스크립트 둘과 장면 만들기 스크립트를 쓴다:
+새 프로젝트 (예: `E:\LISZTRA\NovaTest\WeatherDemo`) 에 [docs/examples/weather](examples/weather) 의 스크립트 둘과 장면 만들기 스크립트를 쓴다:
 
 - `WeatherDirector.cs` — Play 하면 시간표 (0 초 맑음 → 8 흐림 → 16 비 → 28 폭풍 → 46 눈 → 62 눈보라 → 80 맑음, 되풀이) 와 오두막 둘레를 천천히 도는 카메라. 1 ~ 6 = 프로필 바로, L = 번개, Space = 시간표 멈춤, C = 카메라 멈춤
 - `Walker.cs` — 캐릭터가 원을 따라 걷는다 (Animator 의 Speed · MotionSpeed · Grounded) → 눈 위 발자국

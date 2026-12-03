@@ -1,7 +1,7 @@
 # Prototype 메시 (GLB) → 프리팹 (재질 · 그림자 · Mesh Collider). make_prototype.py 다음에 돌린다:
 #   python Tools/prototype/make_prototype.py ; powershell -File Tools/prototype/bake_prefabs.ps1
-#  창 없는 검사 에디터 (E:\NovaTest\ScriptTest) 를 띄워 CLI 로: 놓기 → 재질 · 그림자 → 프리팹 저장 → 지우기
-param([string]$Project = 'E:\NovaTest\ScriptTest')
+#  창 없는 검사 에디터 (E:\LISZTRA\NovaTest\ScriptTest) 를 띄워 CLI 로: 놓기 → 재질 · 그림자 → 프리팹 저장 → 지우기
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest')
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\tests\common.ps1')
 $script:Project = $Project

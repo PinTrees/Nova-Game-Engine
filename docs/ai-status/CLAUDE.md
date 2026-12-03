@@ -1,6 +1,17 @@
 # NOVA Claude 작업 상태
 
-- 갱신 시각: 2026년 10월 22일 — **OpenGL 편집기 시작 306 초 → 3.9 초** (사용자 지시: "Fix 5-minute OpenGL editor startup (lilToon.fx)")
+- 갱신 시각: 2026년 12월 3일 — **저장소 위치를 E:\LISZTRA 로 · 용량 정리** (사용자 지시: "이 프로젝트도 리스트라 프로젝트이므로 경로 개선 · 불필요하게 용량만 차지하는 것 정리, 드라이브는 E 유지")
+  - 옮김: 엔진 `E:\GitHub\Nova-Game-Engine` → `E:\LISZTRA\Nova-Game-Engine`, 사이트 → `E:\LISZTRA\Nova-Game-Engine-Site`, 검사 프로젝트 `E:\NovaTest` → `E:\LISZTRA\NovaTest` (사용자 선택). `E:\NovaAssets` (애니메이션 라이브러리) 는 그대로
+    - 세션 작업 폴더라 `.git` 은 데스크톱 앱이 지켜봐 옮기기가 막혀 robocopy 로 복사 (fsck 정상) — 옛 `E:\GitHub\Nova-Game-Engine\.git` 는 세션이 떠난 뒤 지운다
+    - 경로 고침 18 파일: 검사 스크립트 기본 프로젝트 (`run_tests` · `android*` · `city_scene.py` · `bake_prefabs`), `Tools/unity_import` 예시, docs (AGENTS · AI_COLLABORATION · NOVA_HUB · VFX_GRAPH · WEATHER · examples). 역사 기록 (AGENT_HANDOFF · 상태 문서의 지난 항목 · Codex 상태 문서) 은 그대로
+    - build/ 는 절대 경로라 지우고 build.bat 의 구성 (`-G "Visual Studio 17 2022" -A x64` → VS 18 설치 · v143) 으로 다시 — Debug 전체 6 분. 검사 프로젝트의 Assembly-CSharp.csproj 는 편집기가 열 때 새 경로로 다시 만든다
+  - 지움 (다시 만들어지는 것, 저장소 안 ≈ 38 GB): TestResults 20 GB · build 14 GB · Android/build 2.1 GB · Binaries 의 `*.locked48944` (잠긴 빌드가 남긴 DLL · PDB 1.6 GB) · Web/build · Web/Host obj/bin · Intermediate (9-30 의 옛 VS .obj)
+    - 남김: Binaries 의 TextureCache · VirtualTextureCache · ShaderCache, dist 의 0.1.0 · 0.2.0 zip (사용자 선택)
+    - 사용자가 고른 저장소 밖 것 (NovaTest 의 엔진 복사본 4 개 35 GB · 빌드 출력 4.2 GB, D:\GitHub 의 옛 저장소 1.3 GB) 은 Claude Code 안전 검사가 지우기를 막아 사용자에게 명령을 넘김
+  - 코드 정리: 빌드 · 참조되지 않는 옛 파일 — `Demos/LegacyDemos` (DX11 연습 데모 60 파일, CMake 가 빌드하지 않음) · `NovaEngine/` (CMake 이전 vcxproj) 를 git 에서 뺌. `clean.bat` 이 build · TestResults · Android/Web 빌드 · `*.locked*` 까지 지우게 (ASCII + CRLF, 제목 줄의 `&` 가 명령으로 돌던 것 고침)
+  - 확인: 새 위치에서 `-Only cli,behaviour` 16/16
+  - 다른 담당자: 저장소 경로가 바뀌었다 — AGENTS.md · docs/AI_COLLABORATION.md 의 경로 기준
+- 이전: 2026년 10월 22일 — **OpenGL 편집기 시작 306 초 → 3.9 초** (사용자 지시: "Fix 5-minute OpenGL editor startup (lilToon.fx)")
   - 원인 (Editor.log 에 단계별 시간을 적어 찾음): `GLDevice::LoadEffect` 의 그림자 (비교) 샘플러 찾기 — 샘플러마다 `std::regex` 로 모든 pass · 단계의 GLSL 을 훑었다.
     32 · lilToon (GLSL 4 MB, 23 · 25 pass) 이 Debug 에서 하나에 135 · 146 초 (드라이버 컴파일 + 링크는 0.15 초 — 드라이버 캐시가 맞는다). `nova open --timeout 300` 을 넘겨 검사 편집기가 준비되지 않았다
   - 고침 (`Source/Graphics/OpenGL/GLRhi.cpp`): 모든 단계의 `uniform [정밀도] sampler…Shadow 이름[배열]` 을 한 번 훑어 이름 → 종류 표 (안드로이드 GLESRhi 와 같은 방법, 처음 선언한 pass 의 것 = 예전과 같다). lilToon 146 694 → 562 ms (찾기 6 ms).

@@ -5,7 +5,7 @@
 #  1) 에디터: GLES 셰이더 + 도시 장면 (Tools/tests/city_scene.py — 렌더러 2222, 사람 16, 나무 36), Main Camera = 큰길 눈높이 → 게임 데이터 + DX11 기준 그림
 #  2) APK → 설치
 #  3) 기기의 scene 검사 (화면 없이 1280x720, 예열 60 + 잰 120 프레임) 를 켬 · 끔 번갈아 Runs 번 — 프레임 · CPU 시간 중앙값, 가려진 수, 같은 그림
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [int]$Runs = 3, [string]$Scene = 'Assets\Scenes\AndroidCity.scene', [switch]$Profile, [switch]$SkipBuild)
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [int]$Runs = 3, [string]$Scene = 'Assets\Scenes\AndroidCity.scene', [switch]$Profile, [switch]$SkipBuild)
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:Project = $Project
 $ErrorActionPreference = 'Continue'

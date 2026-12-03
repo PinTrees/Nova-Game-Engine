@@ -3,7 +3,7 @@
 #  1) 에디터: GLES 셰이더 (32 · 58 · 59 포함) + 검사 씬 (폭풍 · 지붕 · 돌 바닥) → 게임 데이터 (날씨 소리 포함) + DX11 기준 그림
 #  2) APK (Android/build.py) → 설치
 #  3) 기기의 scene 검사 (화면 없이) → 그림이 DX11 기준과 비슷한가 (먹구름 · 젖은 바닥 · 비), 날씨 오류 · 충돌이 없는가
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidWeather.scene', [string]$Profile = 'Storm')
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidWeather.scene', [string]$Profile = 'Storm')
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:Project = $Project
 $ErrorActionPreference = 'Continue'

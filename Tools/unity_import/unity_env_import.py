@@ -4,7 +4,7 @@ FBX 를 복사하고, FBX 옆 Unity .meta 의 externalObjects (FBX 재질 이름
 NOVA 가 FBX 를 읽을 때 쓰는 자리 <파일>_FBX.Materials/<재질 이름>.mat 에 미리 둔다 (있으면 NOVA 는 그대로 쓴다).
 Unity 프리팹의 LOD Group (screenRelativeHeight) 과 종류 (나무 · 풀 · 덤불 · 바위 …) 는 catalog.json 에 — PCG 가 읽는다.
 
-  python -I unity_env_import.py --src <Unity Assets/.../SeedMesh> --project E:/NovaTest/OpenWorld --dest Assets/Environment/SeedMesh [--max-texture 1024]
+  python -I unity_env_import.py --src <Unity Assets/.../SeedMesh> --project E:/LISZTRA/NovaTest/OpenWorld --dest Assets/Environment/SeedMesh [--max-texture 1024]
 
 원본 Unity 프로젝트는 읽기만 한다.
 """

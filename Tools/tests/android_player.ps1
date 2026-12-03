@@ -3,7 +3,7 @@
 #     3D: 가운데 벽을 돌아가는 길 · 에이전트 도착, 2D (XY): Box Collider 2D 벽을 돌아가는 길 · 도착 (z 그대로)
 #  -Check features: 스킨 천 (치마 · 망토), Starter Assets 차 · 래그돌 표적, 낮 · 밤 (밤 → NightLight 가로등)
 #  쓰기: powershell -File Tools/tests/android_player.ps1 [-Check features]   (먼저 python Android/build.py 로 오늘 엔진을 빌드해 둔다 — libnova.so 를 플레이어로 쓴다)
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$PlayerLib = '', [ValidateSet('nav', 'features')][string]$Check = 'nav')
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$PlayerLib = '', [ValidateSet('nav', 'features')][string]$Check = 'nav')
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:Project = $Project
 $ErrorActionPreference = 'Continue'
@@ -30,7 +30,7 @@ Check 'emulator ready' ($info.player_state -eq 'start_finished') "VM $index '$Vm
 # 오늘 엔진 (Android/build.py 의 결과) 을 Build And Run 의 플레이어로
 # 가장 새로 빌드한 것 (기본 Android/build, --out 으로 다른 곳에 빌드했으면 그쪽) — -PlayerLib 로 고를 수도
 $lib = if ($PlayerLib) { $PlayerLib } else {
-    @((Join-Path $Root 'Android\build\cmake\x86_64-Release\libnova.so'), 'E:\NovaTest\AndroidCheck\cmake\x86_64-Release\libnova.so') |
+    @((Join-Path $Root 'Android\build\cmake\x86_64-Release\libnova.so'), 'E:\LISZTRA\NovaTest\AndroidCheck\cmake\x86_64-Release\libnova.so') |
         Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } | Select-Object -Last 1 }
 $playerDir = Join-Path $Root 'Android\Player\x86_64'
 New-Item -ItemType Directory -Force $playerDir | Out-Null

@@ -9,7 +9,7 @@
  3) 이 도구: 재질을 NOVA Lit .mat 로 (쓰는 텍스처만 복사), 변형 프리팹마다 켜진 부위만 남긴 NOVA 프리팹
 
   python -I unity_character_import.py --export <임시>/Export --unity-root <Unity Assets 의 패키지 폴더> --unity-prefix Assets/TheTalesFactory
-      --project E:/NovaTest/TalesTest --dest Assets/Characters/MedievalWomen --template Assets/Characters/MedievalWomen/_AllParts.prefab
+      --project E:/LISZTRA/NovaTest/TalesTest --dest Assets/Characters/MedievalWomen --template Assets/Characters/MedievalWomen/_AllParts.prefab
       [--prefix MedievalWomen_] [--lod0-only] [--controller <.controller>]
 
 재질 대응 (NOVA = URP Lit):

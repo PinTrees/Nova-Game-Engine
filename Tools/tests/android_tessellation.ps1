@@ -4,7 +4,7 @@
 #  1) 에디터: GLES 셰이더 (32 · 28 · 26 의 테셀레이션 기법) + 검사 씬 (돌 벽 · 자갈 바닥, Displacement Mode = Tessellation) → 게임 데이터 + DX11 기준 그림
 #  2) APK (Android/build.py) → 설치
 #  3) 기기의 scene 검사 (화면 없이) → 그림이 DX11 기준과 같은가 (깊이 프리패스와 본 패스가 어긋나면 검은 얼룩), 테셀레이션 pass 오류 · 충돌이 없는가
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidTessellation.scene', [switch]$SkipBuild)
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidTessellation.scene', [switch]$SkipBuild)
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:Project = $Project
 $ErrorActionPreference = 'Continue'

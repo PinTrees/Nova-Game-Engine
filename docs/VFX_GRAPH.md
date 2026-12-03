@@ -211,7 +211,7 @@ nova vfx stats                                    + bounds (월드 경계)
 
 ![밤 캠프장](images/vfx_demo_night_camp.webp)
 
-테스트 프로젝트 `E:\NovaTest\VfxDemo` 의 `Assets/Scenes/VfxDemo.scene` — Third Person Character 로 걸어 다니며 포털 · 모닥불 (돌 · 따뜻한 빛) · 마법진 · 무지개 나선 · 에너지 소용돌이 · 불티 · 하늘의 은하 · 멀리 불꽃놀이.
+테스트 프로젝트 `E:\LISZTRA\NovaTest\VfxDemo` 의 `Assets/Scenes/VfxDemo.scene` — Third Person Character 로 걸어 다니며 포털 · 모닥불 (돌 · 따뜻한 빛) · 마법진 · 무지개 나선 · 에너지 소용돌이 · 불티 · 하늘의 은하 · 멀리 불꽃놀이.
 `Assets/Scripts/VfxDemo.cs`: **F** = 불꽃놀이 한꺼번에 (Launch Rate 를 1.6 초 올림), **E** = 발밑에 마법진 (옮기고 Reinit), 모닥불 Size 가 일렁이고, 포털은 가까울수록 초록 → 보라 (SetVector4). 모두 Exposed Property 를 C# 에서 바꾸는 예.
 
 ## 아직 없는 것

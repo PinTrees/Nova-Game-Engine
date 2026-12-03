@@ -2,7 +2,7 @@
 #  미리: 프로젝트 Packages/manifest.json 에 com.nova.weather · com.nova.animation · com.nova.cameras · com.nova.starter-assets,
 #        Assets/Scripts 에 WeatherDirector.cs · Walker.cs (이 폴더), 장면에 Terrain (높낮이 있는 .terraindata — 바닥 높이 16 m 근처, 가운데 (200, 90))
 #  에디터를 그 프로젝트로 연 뒤: powershell build_cabin_scene.ps1 -Project <프로젝트 폴더> [-Nova <nova.exe 경로>]
-param([string]$Project = 'E:\NovaTest\WeatherDemo', [string]$Nova = 'nova')
+param([string]$Project = 'E:\LISZTRA\NovaTest\WeatherDemo', [string]$Nova = 'nova')
 $nova = $Nova
 function N { param([Parameter(ValueFromRemainingArguments = $true)][string[]]$a) $o = & $nova @a 2>&1 | Out-String; if ($o -match 'error|unknown|usage') { Write-Host "!! $($a -join ' ') -> $($o.Trim())" } }
 function Mat([string]$name, [double[]]$c, [double]$smooth, [double[]]$emis = $null)

@@ -3,7 +3,7 @@
 #  표적을 클릭하면 래그돌로 쓰러지고 3 초 뒤 누운 방향 (등 · 배) 의 일어나기 클립으로 쓰러진 자세에서 섞여 일어난다. 상자 더미는 차로 들이받는다.
 #  에디터를 프로젝트로 연 뒤: powershell build_starter_demo.ps1 -Project <프로젝트 폴더> [-Nova <nova.exe 경로>]
 #  (패키지 com.nova.starter-assets 를 넣는다 — 이미 있으면 그대로)
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Nova = 'nova', [string]$Folder = 'StarterDemo')
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Nova = 'nova', [string]$Folder = 'StarterDemo')
 $nova = $Nova
 # 그 프로젝트를 연 에디터에만 보낸다 (--project)
 function N { param([Parameter(ValueFromRemainingArguments = $true)][string[]]$a) $o = & $nova @a --project $Project 2>&1 | Out-String; if ($o -match 'error|unknown|usage') { Write-Host "!! $($a -join ' ') -> $($o.Trim())" }; return $o }

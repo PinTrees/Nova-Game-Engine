@@ -3,7 +3,7 @@
 #  - 블록 8 x 8 (블록 40 m + 길 14 m), 블록마다 건물 4 ~ 6 채 (높이 12 ~ 70 m), 길 위 차 · 가로등, 인도 덤불 · 낮은 건물 옥상 돔
 #  - 큰길 (x = 0) 의 사람 눈높이에서 보면 길 양쪽 건물이 옆 블록을 가린다
 import json, math, os, random, sys
-proj = sys.argv[1] if len(sys.argv) > 1 else r'E:\NovaTest\ScriptTest'
+proj = sys.argv[1] if len(sys.argv) > 1 else r'E:\LISZTRA\NovaTest\ScriptTest'
 out = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.abspath(__file__))
 os.makedirs(out, exist_ok=True)
 matdir = os.path.join(proj, 'Assets', 'Materials', 'City')

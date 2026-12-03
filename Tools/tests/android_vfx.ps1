@@ -3,7 +3,7 @@
 #  1) 에디터: GLES 셰이더 (58. VFX.fx 포함) + 검사 씬 (마법진 · 불꽃놀이 견본) → 게임 데이터 (.vfx 에셋 포함) + DX11 기준 그림
 #  2) APK (Android/build.py) → 설치
 #  3) 기기의 scene 검사 (화면 없이) → NOVA_TEST 줄의 vfx 통계 (시스템마다 살아 있는 수 — GPU Event 사슬 포함) + 그림
-param([string]$Project = 'E:\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidVfx.scene')
+param([string]$Project = 'E:\LISZTRA\NovaTest\ScriptTest', [string]$Vm = 'NOVA Test', [switch]$KeepEmulator, [string]$Scene = 'Assets\Scenes\AndroidVfx.scene')
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:Project = $Project
 $ErrorActionPreference = 'Continue'
