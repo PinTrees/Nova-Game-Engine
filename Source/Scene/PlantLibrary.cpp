@@ -1413,6 +1413,55 @@ namespace
 			d.Stiffness = 1.3f; d.LeafFlutter = 0.1f;
 		});
 
+		// ---- 차세대 땅 식물 (풀 · 고사리 · 꽃 · 잎 송이): 텍스처 없는 표면 (ProcSurface — 본 없이 예전 정점 바람), 잎 모양 · 꽃잎은 셰이더 식.
+		//  예전 꼴 (Grass · Fern · Flower · Rosette — 밑동 카드 · 꽃대 · 꽃 카드) 의 메시 그대로, 임포스터 없음 (텍스처 VRAM 0). Showcase · 흔함 0
+		auto nextGenGround = [&](const char* name, L layer, float cull, std::function<void(TreeParams&, TreeDesc&)> fill) {
+			Species& s = b.Add(name, "Showcase", layer, { 4.0f, 22.0f, 0.3f, 0.95f, 35.0f, 0.0f }, 0.0f);
+			TreeParams& p = s.Desc.Params; TreeDesc& d = s.Desc;
+			fill(p, d);
+			p.ProcSurface = true;
+			d.WindDirection = 30.0f;
+			d.LodDistance = cull * 0.25f; d.BillboardDistance = cull; d.CullDistance = cull;
+			d.Invalidate();
+		};
+		// 풀밭 풀: 0.55 m, 묶음 9 장 × 풀잎 7 개, 끝이 휘며 조금 마른다
+		nextGenGround("Meadow Grass (Next-Gen)", L::Grass, 80.0f, [](TreeParams& p, TreeDesc& d) {
+			Grass(d, 0.55f, 9, 7, 0.3f);
+			p.LeafStyle = TreeParams::ProcLeaf::Grass;
+		});
+		// 키 큰 풀: 1.1 m, 넓은 풀잎이 크게 휘어 늘어진다, 누런 녹색
+		nextGenGround("Tall Grass (Next-Gen)", L::Grass, 100.0f, [](TreeParams& p, TreeDesc& d) {
+			Grass(d, 1.1f, 12, 6, 0.4f);
+			p.LeafStyle = TreeParams::ProcLeaf::Grass; p.Droop = 0.8f;
+			d.LeafColor = C3(0.42f, 0.5f, 0.18f); d.LeafColor2 = C3(0.6f, 0.6f, 0.25f);
+		});
+		// 고사리: 잎 11 장이 밑동에서 둥글게 펼쳐져 끝이 늘어진다, 잎줄기 양쪽 작은 잎 16 쌍 (가장자리 작은 갈래)
+		nextGenGround("Lady Fern (Next-Gen)", L::Fern, 100.0f, [](TreeParams& p, TreeDesc& d) {
+			Fern(d, 0.9f, 11);
+			p.LeafStyle = TreeParams::ProcLeaf::Fern; p.LeavesPerCard = 16;
+		});
+		// 데이지 (불란서국화): 꽃대 7 개 끝에 흰 꽃잎 22 장 · 노란 꽃술, 밑에 가는 잎
+		nextGenGround("Oxeye Daisy (Next-Gen)", L::Flower, 80.0f, [](TreeParams& p, TreeDesc& d) {
+			Flower(d, 0.5f, 7, 22, 0.065f, C3(0.95f, 0.95f, 0.92f), C3(0.95f, 0.75f, 0.12f));
+			p.LeafStyle = TreeParams::ProcLeaf::Grass;
+		});
+		// 개양귀비: 꽃대 6 개 끝에 넓게 겹친 붉은 꽃잎 4 장 · 검은 꽃술
+		nextGenGround("Corn Poppy (Next-Gen)", L::Flower, 80.0f, [](TreeParams& p, TreeDesc& d) {
+			Flower(d, 0.6f, 6, 4, 0.095f, C3(0.85f, 0.12f, 0.08f), C3(0.12f, 0.08f, 0.06f));
+			p.LeafStyle = TreeParams::ProcLeaf::Grass;
+		});
+		// 수레국화: 꽃대 7 개 끝에 파란 꽃잎 9 장 (끝이 톱니) · 보랏빛 꽃술
+		nextGenGround("Cornflower (Next-Gen)", L::Flower, 80.0f, [](TreeParams& p, TreeDesc& d) {
+			Flower(d, 0.55f, 7, 9, 0.055f, C3(0.25f, 0.38f, 0.85f), C3(0.2f, 0.15f, 0.4f));
+			p.LeafStyle = TreeParams::ProcLeaf::Grass;
+		});
+		// 비비추 (호스타): 넓은 타원 잎 14 장이 밑동에서 둥글게 — 청록, 곁맥이 나란히 휘고 윤기 (그늘 땅 덮개)
+		nextGenGround("Hosta (Next-Gen)", L::Fern, 80.0f, [](TreeParams& p, TreeDesc& d) {
+			Rosette(d, 0.28f, 18, LS::Broad, 0.32f);
+			p.LeafStyle = TreeParams::ProcLeaf::Elliptic; p.CardSpread = 72.0f; p.Droop = 0.45f;   // 잎이 바깥으로 펼쳐져 끝이 처진다 (조개 껍질처럼 모이지 않게)
+			d.LeafColor = C3(0.28f, 0.42f, 0.3f); d.LeafColor2 = C3(0.36f, 0.5f, 0.34f); d.LeafSmoothness = 0.4f; d.LeafTransmission = 0.4f;
+		});
+
 		return std::move(b.List);
 	}
 

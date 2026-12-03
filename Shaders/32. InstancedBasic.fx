@@ -2669,9 +2669,10 @@ TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip, bool front)
         const float3 right = normalize(cross(upv, s.N) + 1e-5f);
         s.N = normalize(s.N + right * (clamp(across, -1.0f, 1.0f) * 0.9f));
     }
-    else if (gTreeProc.x > 0.5f)
+    else if (gTreeProc.x > 0.5f && TreeLeafStyle() < 8)
     {
         // 잎 하나하나 (텍스처 없음 — Skeletal): 앞면은 짙고 매끈 (큐티클), 뒷면은 옅고 흐리며 잎맥이 밝게 도드라진다.
+        //  (풀잎 · 고사리 꼴 (8 · 9) 은 아래 예전 길 — 풀잎 나란한 잎맥 · 끝 마름, 작은 잎 잎맥 — 아틀라스와 같은 채널 뜻)
         //  곁맥은 잎맥에서 비스듬히 갈래 끝으로 (갈래 수 = 44 의 TreeLeafHalfWidth 와 같은 식), 잎마다 색 · 얼룩 · 가장자리와 끝이 조금 누렇게
         // 잎맥: 참나무 = 갈래 끝으로 가는 곁맥 (갈래 수 = 44 의 TreeLeafHalfWidth), 너도밤 = 곧고 나란한 곁맥 8 쌍 (잔물결 끝으로),
         //  자작 = 곁맥 7 쌍 (톱니로), 단풍 = 잎몸 가운데에서 갈래 끝으로 뻗는 손바닥 잎맥 다섯

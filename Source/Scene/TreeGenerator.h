@@ -73,10 +73,14 @@ struct TreeParams
 	// Skeletal 의 잎 꼴 (종마다): 생성기의 잎 배치 · 카드 비율과 셰이더의 잎 모양 · 잎맥 (44 · 32 — gTreeProc.z)
 	//  Oak = 갈래 잎 송이 (새순 끝), Beech = 달걀꼴 · 물결 가장자리 · 두 줄 어긋나기, Birch = 세모꼴 겹톱니 · 처진 잔가지에 어긋나기,
 	//  Maple = 손바닥 꼴 다섯 갈래 · 마주나기 · 긴 잎자루, Pine = 바늘잎 다발 (가지 끝 쪽 솔), Spruce = 짧은 바늘잎이 잔가지 둘레를 빙 둘러 (병 솔),
-	//  Elliptic = 가장자리가 매끈한 타원 잎 (회양목 · 만병초 — 윤기), Hazel = 둥근 잎 · 겹톱니 · 끝이 짧게 뾰족 (개암)
-	enum class ProcLeaf { Oak, Beech, Birch, Maple, Pine, Spruce, Elliptic, Hazel };
-	static constexpr int kProcLeaves = 8;
+	//  Elliptic = 가장자리가 매끈한 타원 잎 (회양목 · 만병초 — 윤기), Hazel = 둥근 잎 · 겹톱니 · 끝이 짧게 뾰족 (개암),
+	//  Grass = 풀잎 묶음 (LeavesPerCard 장 — 땅 식물), Fern = 고사리 잎 (가운데 잎줄기 양쪽 작은 잎 LeavesPerCard 쌍). 꽃 카드는 꼴과 상관없이 꽃잎
+	enum class ProcLeaf { Oak, Beech, Birch, Maple, Pine, Spruce, Elliptic, Hazel, Grass, Fern };
+	static constexpr int kProcLeaves = 10;
 	ProcLeaf LeafStyle = ProcLeaf::Oak;
+	// 텍스처 없는 표면만 (본 없이 — 풀 · 고사리 · 꽃 · 잎 송이 같은 땅 식물: 예전 정점 바람 그대로, 잎 모양 · 꽃잎은 셰이더 식). Skeletal 은 늘 켜짐
+	bool ProcSurface = false;
+	bool Procedural() const { return Skeletal || ProcSurface; }
 	// 잎 배치 (넓은 잎): Auto = 꼴의 기본 (참나무 송이, 너도밤 · 개암 두 줄, 자작 나선, 단풍 · 타원 잎 마주나기),
 	//  Rosette = 새순 끝에 송이 (만병초처럼 돌려나기), TwoRanked = 두 줄 어긋나기 (납작한 잎 가지), Spiral = 나선 어긋나기, Opposite = 십자 마주나기
 	enum class LeafArrangement { Auto, Rosette, TwoRanked, Spiral, Opposite };

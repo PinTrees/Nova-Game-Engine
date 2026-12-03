@@ -1,4 +1,4 @@
-# 차세대 식생 규격 (Skeletal) — 나무 6 종 · 덤불 5 종
+# 차세대 식생 규격 (Skeletal) — 나무 6 종 · 덤불 5 종 · 땅 식물 7 종
 
 목표: SpeedTree · Unreal Engine 5.9 수준의 사실적인 나무를 **GPU 본 동역학**과 **텍스처 없는 식 표면**으로 그린다.
 수피 · 잎 텍스처를 굽지도 묶지도 않는다 (텍스처 VRAM 0). 1 단계는 참나무, 2 단계에서 활엽수 · 침엽수 5 종을 더했다 (PlantLibrary 의 Showcase 기후대, 흔함 0 — PCG 가 고르지 않는다).
@@ -45,6 +45,28 @@ Inspector: Trunk > **Stems** · **Stem Spread** (Skeletal 일 때). PlantLibrary
 - 새 잎 꼴: **Elliptic** (가장자리 매끈한 타원, 곁맥 6 쌍 희미 — 회양목 · 만병초), **Hazel** (둥근 잎, 밑이 넓게 시작해 40 % 에서 가장 넓고 끝이 짧게 뾰족, 겹톱니).
 - **잎 배치를 꼴과 따로** (`TreeParams::LeafArrangement` — Inspector 의 Arrangement, 저장 `leafArrangement`): Auto (꼴의 기본) · Rosette · Two-Ranked · Spiral · Opposite. 만병초 = Elliptic + Rosette.
 - **작은 잎이 멀어도 사라지지 않게**: 넓은 잎 · 단풍 잎의 가장자리를 반 픽셀쯤 넓힌다 (바늘잎과 같은 생각 — 회양목 잎은 20 m 에서 1 픽셀 남짓).
+
+## 땅 식물 (7 종 — 풀 · 고사리 · 꽃 · 잎 송이, 본 없이 텍스처 없는 표면)
+
+풀밭 · 숲 바닥 식물은 수가 많고 작아 본 시뮬레이션은 쓰지 않는다 (Unreal 의 풀과 같다 — 정점 바람). 대신 **`TreeParams.ProcSurface`** 로
+잎 모양 · 꽃잎을 셰이더 식으로 그린다 (Skeletal 은 늘 켜짐 — `TreeParams::Procedural()`). 메시는 예전 꼴 (Grass · Fern · Flower · Rosette — 밑동 카드 · 꽃대 · 꽃 카드) 그대로,
+카드는 사각 (아틀라스 외곽으로 자르지 않는다), 아틀라스 · 임포스터를 만들지 않는다 (텍스처 VRAM 0). Inspector: Leaves > **Procedural Surfaces** · Leaf Style.
+
+| 종 | 꼴 | 잎 꼴 | 그림 |
+|---|---|---|---|
+| Meadow Grass (Next-Gen) | Grass 0.55 m, 묶음 9 × 풀잎 7 | Grass Blades | 풀잎이 밑동 둘레에서 기울고 휘며 끝으로 뾰족, 끝이 조금 마름 (나란한 잎맥) |
+| Tall Grass (Next-Gen) | Grass 1.1 m, 묶음 12 × 6, 크게 휨 | Grass Blades | 넓은 누런 녹색 풀잎 |
+| Lady Fern (Next-Gen) | Fern 0.9 m, 잎 11 장 | Fern Frond | 잎줄기 양쪽 작은 잎 16 쌍 (아래 1/3 에서 가장 길고 끝으로 짧게, 60° 앞으로, 깊게 갈라진 작은 갈래) |
+| Oxeye Daisy (Next-Gen) | Flower 0.5 m, 꽃대 7 | Grass Blades (밑동 잎) | 흰 꽃잎 22 장 · 노란 꽃술 |
+| Corn Poppy (Next-Gen) | Flower 0.6 m, 꽃대 6 | Grass Blades | 붉은 꽃잎 4 장 (넓게 겹침) · 검은 꽃술 |
+| Cornflower (Next-Gen) | Flower 0.55 m, 꽃대 7 | Grass Blades | 파란 꽃잎 9 장 (끝 톱니) · 보랏빛 꽃술 |
+| Hosta (Next-Gen) | Rosette, 잎 18 장 (바깥으로 펼쳐져 처짐) | Elliptic | 넓은 타원 잎 (잎 폭 = 잎 길이 값의 2 배) |
+
+- 꽃 카드 (`TreeIsFlower` — 씨앗 칸 3) 는 잎 꼴과 상관없이 **꽃잎 식**: 가운데 꽃술 둘레로 꽃잎 N 장 (`gTreeFlowerColor.a` = 꽃잎 수), 장 수로 폭 (4 장 = 넓게 겹침, 20 장 넘게 = 가늘게 · 꽃술 크게), 끝 톱니.
+  채널은 아틀라스와 같은 뜻 (along 0.22 아래 = 꽃술) 이라 32 의 꽃 색칠 그대로.
+- 풀잎 · 고사리 꼴 (8 · 9) 은 32 의 예전 잎 색칠 (풀잎 나란한 잎맥 · 끝 마름) — SDF 가 아틀라스와 같은 채널 (r 잎맥에서, g 잎 안 자리, b 잎 번호 · 0 = 줄기) 을 돌려준다.
+- 땅 식물 (본 없음) 의 넓은 잎은 사각 카드라 잎 폭 = 잎 길이 값 (`LeafLength`) × 2.
+- 알파: 새 SDF 들은 화면 미분을 0.05 로 자른다 — 먼 값 (1e9) 이 섞인 쿼드에서 덮임이 정확히 0.5 로 반올림되어 `clip` 을 통과해 카드 가장자리에 점선이 보였다 (먼 값도 10 으로).
 
 ## 생성 (TreeGenerator — `TreeParams.Skeletal`)
 

@@ -61,7 +61,7 @@ json TreeDesc::ToJson() const
 		j["bark"]["pattern"] = { { "kind", (int)Pattern }, { "spacing", PatternSpacing }, { "depth", PatternDepth }, { "color", Color4(PatternColor) } };
 	if (!BarkMaterial.empty())
 		j["bark"]["material"] = BarkMaterial;
-	if (Params.Skeletal)   // 예전 나무의 저장 · Hash 가 그대로
+	if (Params.Procedural())   // 예전 나무의 저장 · Hash 가 그대로
 	{
 		j["bark"]["style"] = (int)BarkStyle;
 		j["bark"]["accent"] = Color4(BarkAccent);
@@ -217,13 +217,15 @@ bool TreeDesc::DrawInspector(const char* statsText)
 	if (Foldout("Leaves", 0, true, false))
 	{
 		static const char* kShape[] = { "Broad", "Oval", "Needle", "Blade", "Frond", "Round", "Lobed", "Scale" };
-		if (Params.Skeletal)
+		if (!Params.Skeletal)   // 땅 식물 (풀 · 고사리 · 꽃): 본 없이 텍스처 없는 표면만
+			changed |= Toggle("Procedural Surfaces", &Params.ProcSurface, 1);
+		if (Params.Procedural())
 		{
 			// 텍스처 없는 잎 (차세대): 잎 꼴이 배치 · 모양 · 잎맥을 함께 정한다
-			static const char* kStyle[] = { "Oak", "Beech", "Birch", "Maple", "Pine (Needles)", "Spruce (Needles)", "Elliptic", "Hazel" };
+			static const char* kStyle[] = { "Oak", "Beech", "Birch", "Maple", "Pine (Needles)", "Spruce (Needles)", "Elliptic", "Hazel", "Grass Blades", "Fern Frond" };
 			int style = (int)Params.LeafStyle;
 			if (Dropdown("Leaf Style", &style, kStyle, TreeParams::kProcLeaves, 1)) { Params.LeafStyle = (TreeParams::ProcLeaf)style; changed = true; }
-			if (Params.LeafStyle != TreeParams::ProcLeaf::Pine && Params.LeafStyle != TreeParams::ProcLeaf::Spruce)
+			if (Params.Skeletal && Params.LeafStyle != TreeParams::ProcLeaf::Pine && Params.LeafStyle != TreeParams::ProcLeaf::Spruce)
 			{
 				static const char* kArr[] = { "Auto", "Rosette", "Two-Ranked", "Spiral", "Opposite" };
 				int arr = (int)Params.Arrangement;

@@ -49,7 +49,8 @@ json TreeParams::ToJson() const
 	}
 	if (Stems > 0) j["stems"] = Stems;
 	if (Skeletal) j["skeletal"] = true;
-	if (Skeletal && LeafStyle != ProcLeaf::Oak) j["leafStyle"] = (int)LeafStyle;
+	if (Procedural() && LeafStyle != ProcLeaf::Oak) j["leafStyle"] = (int)LeafStyle;
+	if (ProcSurface) j["procSurface"] = true;
 	if (Skeletal && Arrangement != LeafArrangement::Auto) j["leafArrangement"] = (int)Arrangement;
 	return j;
 }
@@ -81,6 +82,7 @@ void TreeParams::FromJson(const json& j)
 	Skeletal = j.value("skeletal", Skeletal);
 	LeafStyle = (ProcLeaf)std::clamp(j.value("leafStyle", 0), 0, kProcLeaves - 1);   // 없으면 Oak (저장은 Oak 가 아닐 때만)
 	Arrangement = (LeafArrangement)std::clamp(j.value("leafArrangement", 0), 0, kLeafArrangements - 1);
+	ProcSurface = j.value("procSurface", false);
 }
 
 // ================================================================== 생성

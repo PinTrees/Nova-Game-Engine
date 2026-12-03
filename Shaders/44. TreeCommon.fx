@@ -378,7 +378,7 @@ SamplerState samTreeBark
     AddressV = WRAP;
 };
 
-// 꽃 카드인가 (아틀라스 칸 3 + 꽃이 있는 종)
+// 꽃 카드인가 (아틀라스 칸 3 + 꽃이 있는 종 — gTreeFlowerColor.a = 꽃잎 수)
 bool TreeIsFlower(float seed)
 {
     return gTreeFlowerColor.a > 0.5f && floor(frac(seed) * 4.0f) > 2.5f;
@@ -409,7 +409,8 @@ float TreeLeafHalfWidth(float t, int shape, float seed, float side)
     return 0.44f * pow(saturate(sin(3.14159265f * pow(t, 1.25f))), 0.7f);                // Broad (달걀꼴)
 }
 
-// 잎 꼴 (TreeParams::ProcLeaf — gTreeProc.z): 0 참나무, 1 너도밤, 2 자작, 3 단풍, 4 소나무 바늘잎, 5 가문비 바늘잎, 6 타원 (회양목 · 만병초), 7 개암.
+// 잎 꼴 (TreeParams::ProcLeaf — gTreeProc.z): 0 참나무, 1 너도밤, 2 자작, 3 단풍, 4 소나무 바늘잎, 5 가문비 바늘잎, 6 타원 (회양목 · 만병초), 7 개암,
+//  8 풀잎 묶음, 9 고사리 잎 (땅 식물 — 정사각 카드). 꽃 카드 (TreeIsFlower) 는 꼴과 상관없이 꽃잎
 //  카드 비율 (폭 / 길이) 은 생성기 (TreeGenerator 의 AddLeaves… · EmitLeafSkeletal) 와 같게: 단풍 1.0, 소나무 0.9, 가문비 0.42
 int TreeLeafStyle()
 {
@@ -476,7 +477,7 @@ float4 TreeMapleLeaf(float2 uv, float seed)
     const bool isPet = pet < blade;
     const float px = max(fwidth(p.x), fwidth(p.y));
     const float d = min(blade, pet) - 0.35f * px;   // 멀면 반 픽셀쯤 두껍게 (작은 잎이 알파 자르기에서 사라지지 않게)
-    const float a = saturate(0.5f - d / max(fwidth(d), 1e-4f));
+    const float a = saturate(0.5f - d / clamp(fwidth(d), 1e-4f, 0.05f));
     return float4(0.5f + 0.5f * clamp(p.x / 0.5f, -1.0f, 1.0f), isPet ? 0.0f : saturate(rad / max(rr, 1e-3f)), isPet ? 0.0f : 1.0f, a);
 }
 
@@ -487,7 +488,7 @@ float4 TreePineNeedles(float2 uv, float seed)
     const float kAspect = 0.9f;
     const float2 p = float2((uv.x - 0.5f) * kAspect, uv.y);                    // 카드 길이 = 1 인 같은 비율
     const float px = max(max(fwidth(p.x), fwidth(p.y)), 1e-5f);
-    float best = 1e9f, along = 0.0f, across = 0.0f;
+    float best = 10.0f, along = 0.0f, across = 0.0f;
     [unroll]
     for (int i = 0; i < 12; ++i)
     {
@@ -511,7 +512,7 @@ float4 TreePineNeedles(float2 uv, float seed)
     const float sheath = length((p - float2(0.0f, 0.03f)) / float2(0.014f, 0.035f)) - 1.0f;
     const bool isSheath = sheath * 0.014f < best;
     const float d = min(best, sheath * 0.014f);
-    const float a = saturate(0.5f - d / max(fwidth(d), 1e-4f));
+    const float a = saturate(0.5f - d / clamp(fwidth(d), 1e-4f, 0.05f));
     return float4(0.5f + 0.5f * clamp(across, -1.0f, 1.0f), along, isSheath ? 0.0f : 1.0f, a);
 }
 
@@ -528,7 +529,7 @@ float4 TreeSpruceNeedles(float2 uv, float seed)
     const float offs = side > 0.0f ? 0.0f : 0.5f;
     const float y0 = p.y - (ax - r0) * (dir.y / dir.x);                        // 이 점을 지나는 바늘잎이 잔가지에서 시작하는 높이
     const float i0 = round(y0 / spacing - offs);
-    float best = 1e9f, along = 0.0f, across = 0.0f;
+    float best = 10.0f, along = 0.0f, across = 0.0f;
     [unroll]
     for (int k = -1; k <= 1; ++k)
     {
@@ -541,7 +542,7 @@ float4 TreeSpruceNeedles(float2 uv, float seed)
         const float s = clamp(dot(pq, dir), 0.0f, len);
         const float2 q = pq - dir * s;
         const float w = max(0.007f * saturate((len - s) / 0.03f + 0.2f), px * 0.55f);
-        const float dd = len > 0.0f ? length(q) - w : 1e9f;
+        const float dd = len > 0.0f ? length(q) - w : 10.0f;
         if (dd < best)
         {
             best = dd;
@@ -553,8 +554,117 @@ float4 TreeSpruceNeedles(float2 uv, float seed)
     const float twig = max(ax - r0, max(-p.y, p.y - 1.0f));
     const bool isTwig = twig < best;
     const float d = min(best, twig);
-    const float a = saturate(0.5f - d / max(fwidth(d), 1e-4f));
+    const float a = saturate(0.5f - d / clamp(fwidth(d), 1e-4f, 0.05f));
     return float4(0.5f + 0.5f * clamp(across, -1.0f, 1.0f), along, isTwig ? 0.0f : 1.0f, a);
+}
+
+// ---- 땅 식물 (텍스처 없음 — 카드는 정사각, 예전 풀 · 고사리 · 꽃 꼴의 카드 그대로): 풀잎 묶음 · 고사리 잎 · 꽃잎
+// 풀잎 묶음 (gTreeLeafParams.z 장): 밑동 가운데 둘레에서 위로, 조금씩 기울고 휘며 끝으로 뾰족. 폭 = 잎 길이 값 (LeafLength) 의 비율.
+//  잎마다 높이 70 ~ 100 %. 멀면 잎을 픽셀 반 폭으로 (가는 풀잎이 알파 자르기에서 사라지지 않게)
+float4 TreeGrassBlades(float2 uv, float seed)
+{
+    const int count = clamp((int)(gTreeLeafParams.z + 0.5f), 1, 16);
+    const float hw0 = 0.04f * saturate(gTreeLeafParams.w / 0.3f);
+    const float px = max(max(fwidth(uv.x), fwidth(uv.y)), 1e-5f);
+    float best = 10.0f, along = 0.0f, across = 0.0f, index = 0.0f;
+    [loop]
+    for (int i = 0; i < count; ++i)
+    {
+        const float h = frac(seed * 13.1f + i * 0.618034f);
+        const float h2 = frac(h * 7.3f + 0.21f);
+        const float x0 = 0.5f + (h - 0.5f) * 0.18f;                      // 밑동 자리
+        const float lean = (h2 - 0.5f) * 0.55f;                          // 기울기 (끝에서 가로로 얼마나)
+        const float bend = (frac(h * 3.7f) - 0.5f) * 0.25f;              // 휨
+        const float len = 0.7f + 0.3f * frac(h * 5.1f);
+        const float t = uv.y / len;
+        const float xc = x0 + lean * t + bend * t * t;
+        const float w = max(hw0 * (0.7f + 0.6f * h2) * pow(saturate(1.0f - t), 0.8f), px * 0.55f);
+        const float dx = (uv.x - xc) * rsqrt(1.0f + lean * lean);
+        const float dd = abs(dx) - w + max(uv.y - len, 0.0f);   // 끝 너머는 끝까지 거리 (1e9 같은 먼 값은 화면 미분을 망친다)
+        if (dd < best)
+        {
+            best = dd;
+            along = saturate(t);
+            across = dx / max(w, 1e-4f);
+            index = (i + 1.0f) / count;
+        }
+    }
+    const float a = saturate(0.5f - best / clamp(fwidth(best), 1e-4f, 0.05f));
+    return float4(0.5f + 0.5f * clamp(across, -1.0f, 1.0f), along, 0.1f + 0.9f * index, a);
+}
+
+// 고사리 잎: 가운데 잎줄기 (카드 아래 → 끝) 양쪽에 작은 잎 (gTreeLeafParams.z 쌍) — 아래 1/3 에서 가장 길고 끝으로 짧아진다,
+//  작은 잎은 앞으로 60° 비스듬히, 가장자리가 작은 갈래 (깃꼴 겹잎). 반환 across = 작은 잎 가운데에서 (작은 잎맥), along = 잎줄기 위 자리
+float4 TreeFernFrond(float2 uv, float seed)
+{
+    const int pairs = clamp((int)(gTreeLeafParams.z + 0.5f), 4, 24);
+    const float widthScale = saturate(gTreeLeafParams.w / 0.3f);
+    const float px = max(max(fwidth(uv.x), fwidth(uv.y)), 1e-5f);
+    const float x = uv.x - 0.5f;
+    const float ax = abs(x);
+    const float side = x < 0.0f ? -1.0f : 1.0f;
+    const float y0 = 0.06f, spacing = 0.92f / pairs;
+    const float2 dir = float2(0.866f, 0.5f);                                  // 바깥 · 앞 (잎줄기에서 60°)
+    const float offs = side > 0.0f ? 0.0f : 0.5f;
+    const float yb = uv.y - ax * (dir.y / dir.x);                             // 이 점을 지나는 작은 잎이 잎줄기에서 시작하는 높이
+    const float i0 = round((yb - y0) / spacing - offs);
+    float best = 10.0f, along = 0.0f, across = 0.0f, index = 0.0f;
+    [unroll]
+    for (int k = -1; k <= 1; ++k)
+    {
+        const float i = i0 + k;
+        const float yi = y0 + (i + offs) * spacing;
+        const float tf = saturate(yi);                                         // 잎줄기 위 자리 (0 밑 → 1 끝)
+        const float env = pow(saturate(sin(3.14159265f * pow(tf, 0.7f))), 0.8f) * step(0.0f, yi) * step(yi, 0.98f);
+        const float len = 0.46f * widthScale * env * (0.9f + 0.2f * frac(sin(i * 12.9898f + seed * 78.233f) * 43758.5453f));
+        const float2 pq = float2(ax, uv.y - yi);
+        const float s = clamp(dot(pq, dir), 0.0f, len);
+        const float2 q = pq - dir * s;
+        const float u = s / max(len, 1e-4f);
+        const float lobes = 0.4f + 0.6f * pow(abs(cos(u * 3.14159265f * 7.0f)), 0.7f);   // 깊게 갈라진 작은 갈래 (깃꼴 겹잎)
+        const float w = max(spacing * 0.48f * pow(saturate(sin(3.14159265f * min(u * 1.15f, 1.0f))), 0.6f) * lobes, px * 0.55f);
+        const float dd = len > 0.003f ? length(float2(0.0f, dot(q, float2(-dir.y, dir.x)))) - w + max(dot(pq, dir) - len, 0.0f) : 10.0f;
+        if (dd < best)
+        {
+            best = dd;
+            along = tf;
+            across = dot(q, float2(-dir.y, dir.x)) / max(w, 1e-4f);
+            index = frac(i * 0.137f) * 0.9f + 0.1f;
+        }
+    }
+    // 가운데 잎줄기 (줄기 색 — b = 0)
+    const float rachis = max(ax - max(0.012f * (1.0f - uv.y), px * 0.5f), max(-uv.y, uv.y - 0.99f));
+    const bool isRachis = rachis < best;
+    const float d = min(best, rachis);
+    const float a = saturate(0.5f - d / clamp(fwidth(d), 1e-4f, 0.05f));
+    return float4(0.5f + 0.5f * clamp(across, -1.0f, 1.0f), along, isRachis ? 0.0f : index, a);
+}
+
+// 꽃 (꽃 카드 — TreeIsFlower): 가운데 (꽃술) 둘레로 꽃잎 N 장 (gTreeFlowerColor.a). 꽃잎 폭은 장 수로 (4 장 = 넓게 겹친 양귀비, 20 장 = 가는 데이지),
+//  끝이 둥글고 조금 들쭉날쭉. 반환 along = 가운데에서 꽃잎 끝까지 (0.22 아래 = 꽃술 — 32 의 꽃 색), across = 꽃잎 가운데에서, b = 꽃잎 번호
+float4 TreeFlowerPetals(float2 uv, float seed)
+{
+    const float n = clamp(floor(gTreeFlowerColor.a + 0.5f), 3.0f, 40.0f);
+    const float2 p = (uv - 0.5f) * 2.0f;                                       // 카드 가운데 = 꽃 가운데, 가장자리 = 1
+    const float r = length(p);
+    const float th = atan2(p.y, p.x) + frac(seed * 5.7f) * 6.2831853f;
+    const float sector = 6.2831853f / n;
+    const float k = floor(th / sector + 0.5f);
+    const float dth = th - k * sector;
+    const float2 lp = float2(cos(dth), sin(dth)) * r;                           // 꽃잎 틀: x = 꽃잎을 따라, y = 가로
+    const float hk = frac(sin(k * 12.9898f + seed * 78.233f) * 43758.5453f);
+    const float R = 0.92f * (0.9f + 0.1f * hk);
+    const float rc = n > 12.0f ? 0.24f : 0.16f;                                 // 꽃술 반지름 (데이지처럼 꽃잎이 많으면 크다)
+    const float wMax = min(R * tan(3.14159265f / n) * 1.25f, 0.42f);
+    const float u = saturate((lp.x - rc * 0.6f) / max(R - rc * 0.6f, 1e-3f));
+    const float notch = 1.0f - 0.12f * pow(abs(sin(lp.y / max(wMax, 1e-3f) * 4.5f)), 4.0f) * smoothstep(0.75f, 1.0f, u);   // 끝 톱니
+    const float w = wMax * pow(saturate(sin(3.14159265f * min(u * 0.92f + 0.08f, 1.0f))), 0.55f) * notch;
+    const float petal = max(abs(lp.y) - w, max(rc * 0.6f - lp.x, lp.x - R));
+    const float center = r - rc;
+    const float d = min(petal, center) - 0.35f * max(fwidth(uv.x), fwidth(uv.y)) * 2.0f;
+    const float a = saturate(0.5f - d / clamp(fwidth(d), 1e-4f, 0.05f));
+    const float along = center < petal ? (r / rc) * 0.2f : 0.22f + 0.78f * u;
+    return float4(0.5f + 0.5f * clamp(lp.y / max(w, 1e-3f), -1.0f, 1.0f), along, 0.1f + 0.9f * frac(k / n + 0.5f), a);
 }
 
 // 아틀라스와 같은 뜻을 돌려준다: r = 잎맥에서 거리 (±, 0.5 = 가운데), g = 잎 안 위치 (0 꼭지 → 1 끝), b = 잎 번호 (0 = 잎자루), a = 덮임.
@@ -563,7 +673,13 @@ float4 TreeLeafProcedural(float2 uv, float seed)
 {
     const int style = TreeLeafStyle();
     float4 o;
-    if (style == 4)
+    if (TreeIsFlower(seed))
+        o = TreeFlowerPetals(uv, seed);
+    else if (style == 8)
+        o = TreeGrassBlades(uv, seed);
+    else if (style == 9)
+        o = TreeFernFrond(uv, seed);
+    else if (style == 4)
         o = TreePineNeedles(uv, seed);
     else if (style == 5)
         o = TreeSpruceNeedles(uv, seed);
@@ -577,10 +693,12 @@ float4 TreeLeafProcedural(float2 uv, float seed)
         const bool petiole = uv.y < kPetiole;
         const float t = saturate((uv.y - kPetiole) / (1.0f - kPetiole));
         // 반폭: 잎자루는 가는 줄 (밑동이 조금 굵다), 잎몸은 모양 식
-        const float hw = petiole ? 0.025f + 0.015f * (kPetiole - uv.y) / kPetiole : TreeProcLeafHalfWidth(t, style, shape, seed, x < 0.0f ? -1.0f : 1.0f);
+        // 땅 식물 (본 없음 — 정사각 카드) 은 잎 폭 = 잎 길이 값 (LeafLength) × 2 배 (만병초 · 비비추 같은 넓은 잎 송이)
+        const float widthScale = gTreeSkin.y > 0.5f ? 1.0f : saturate(gTreeLeafParams.w * 2.0f);
+        const float hw = petiole ? 0.025f + 0.015f * (kPetiole - uv.y) / kPetiole : TreeProcLeafHalfWidth(t, style, shape, seed, x < 0.0f ? -1.0f : 1.0f) * widthScale;
         // 멀어서 잎이 픽셀 몇 개뿐이면 반 픽셀쯤 두껍게 — 회양목처럼 작은 잎 (2 ~ 3 cm) 이 알파 자르기에서 사라져 덤불이 성겨지지 않게
         const float d = abs(x) - hw - 0.35f * max(fwidth(uv.x), fwidth(uv.y));
-        const float a = saturate(0.5f - d / max(fwidth(d), 1e-4f));
+        const float a = saturate(0.5f - d / clamp(fwidth(d), 1e-4f, 0.05f));
         o = float4(0.5f + 0.5f * clamp(x / max(hw, 1e-3f), -1.0f, 1.0f), petiole ? 0.0f : t, petiole ? 0.0f : 1.0f, a);
     }
     return o;

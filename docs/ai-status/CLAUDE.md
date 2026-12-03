@@ -1,6 +1,12 @@
 # NOVA Claude 작업 상태
 
-- 갱신 시각: 2026년 12월 4일 — **차세대 덤불 5 종 (절차적 — 줄기 여러 개)** (사용자 지시: "나무 말고 부시? 덤불도 해줘. 절차적으로")
+- 갱신 시각: 2026년 12월 4일 — **차세대 땅 식물 7 종 (풀 · 고사리 · 꽃 · 잎 송이)** (사용자 지시: "이제 폴리지, 풀, 꽃 이런거도 추가")
+  - **미커밋**. 문서 [FOLIAGE_NEXTGEN](../FOLIAGE_NEXTGEN.md) 의 땅 식물 절, Showcase 305. 덤불 작업은 80b7285 로 푸시함
+  - `TreeParams.ProcSurface` (본 없이 텍스처 없는 표면 — 저장 `procSurface`, `Procedural()` = Skeletal 또는 이것), 잎 꼴 Grass · Fern. TreeRenderer: 텍스처 없는 종은 아틀라스 · 수피 텍스처 · 임포스터 · 카드 외곽 자르기 없음, `gTreeFlowerColor.a` = 꽃잎 수
+  - 셰이더 44: 풀잎 묶음 · 고사리 잎 · 꽃잎 SDF (아틀라스와 같은 채널 뜻 — 32 의 예전 풀잎 · 꽃 색칠 그대로), 땅 식물 넓은 잎 폭 = LeafLength × 2, 새 SDF 의 화면 미분을 0.05 로 자름 (카드 가장자리 점선 — 1e9 먼 값이 섞인 쿼드에서 덮임 0.5 가 clip 을 통과). 32: 넓은 잎 식 길에서 꼴 8 · 9 제외
+  - 종: Meadow Grass · Tall Grass · Lady Fern · Oxeye Daisy · Corn Poppy · Cornflower · Hosta (Next-Gen) — Showcase · 흔함 0
+  - 확인: 숨긴 편집기 7 종 (전체 · 망원 · 위) + 6 x 6 m 풀밭 70 포기, 3 회 — 점선 (위 원인), 고사리 작은 잎이 미역처럼 (깊게 갈래), 비비추가 조개 껍질 (잎 좁히고 펼침), 꽃 조금 크게. Inspector: Procedural Surfaces. `-Only plants` 4/4
+- 이전: 2026년 12월 4일 — **차세대 덤불 5 종 (절차적 — 줄기 여러 개)** (사용자 지시: "나무 말고 부시? 덤불도 해줘. 절차적으로")
   - **미커밋**. 문서 [FOLIAGE_NEXTGEN](../FOLIAGE_NEXTGEN.md) 의 덤불 절, Showcase 304
   - 생성기: Skeletal 에서 `Stems > 1` = 밑동에서 줄기 여러 개 (황금각 · `CardSpread` 만큼 눕기 · 높이 · 굵기 흔들기, 줄기 난수 따로, 판근 없음), 잎 꼴 Elliptic · Hazel, 잎 배치 `LeafArrangement` (Auto · Rosette · TwoRanked · Spiral · Opposite — 꼴과 따로), `LeafCardShape` (꼴마다 카드 비율 · 접힘 · 덮임)
   - TreeDesc Inspector: Stems · Stem Spread · Arrangement. 셰이더 44: Elliptic · Hazel 잎 모양, 넓은 잎 · 단풍 잎 가장자리를 멀면 반 픽셀 넓힘. 32: 바늘잎 판정을 꼴 4 · 5 만으로 (새 꼴 6 · 7 이 바늘잎으로 그려지지 않게), 곁맥 수

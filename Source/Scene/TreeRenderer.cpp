@@ -89,7 +89,7 @@ namespace
 		if (!pre)
 		{
 			TreeParams params = desc.Params;
-			params.LeafLengthForHull = desc.LeafLength;
+			params.LeafLengthForHull = desc.Params.Procedural() ? -1.0f : desc.LeafLength;   // 텍스처 없는 잎은 사각 카드 (아틀라스 외곽으로 자르지 않는다)
 			TreeGenerator::Generate(params, generated, lod);
 		}
 		const TreeMeshData& data = pre ? *pre : generated;
@@ -433,7 +433,7 @@ namespace
 	float Hash2(float x, float z);
 
 	// 임포스터 (구운 8 방향 사진) 를 쓰는 종인가: 텍스처 없는 Skeletal 은 쓰지 않는다 (먼 표현은 다음 단계 — 굽지 않으니 텍스처 VRAM 0)
-	bool HasImpostor(const TreeDesc& d) { return !d.Params.Skeletal && d.BillboardDistance < d.CullDistance; }
+	bool HasImpostor(const TreeDesc& d) { return !d.Params.Procedural() && d.BillboardDistance < d.CullDistance; }
 	struct SkelGroup
 	{
 		int BoneCount = 0;
@@ -733,9 +733,10 @@ namespace
 	{
 		// Skeletal (차세대 규격): 수피 · 잎이 식 — 사진 · 구운 텍스처를 만들지도 묶지도 않는다 (텍스처 VRAM 0)
 		const bool skel = d.Params.Skeletal;
+		const bool proc = d.Params.Procedural();   // 텍스처 없는 표면 (Skeletal · 땅 식물의 ProcSurface)
 		SkelGroup* sg = skel ? SkelGroupFor(d) : nullptr;
 		// x 식, y 수피 꼴 (TreeDesc::ProcBark), z 잎 꼴 (TreeParams::ProcLeaf), w 소나무 주황 껍질이 시작하는 높이 (m — 줄기의 45 %)
-		SetVec(v.Proc, XMFLOAT4(skel ? 1.0f : 0.0f, (float)(int)d.BarkStyle, (float)(int)d.Params.LeafStyle, d.Params.Height * 0.45f));
+		SetVec(v.Proc, XMFLOAT4(proc ? 1.0f : 0.0f, (float)(int)d.BarkStyle, (float)(int)d.Params.LeafStyle, d.Params.Height * 0.45f));
 		// y > 0 이면 정점 Wind 가 본 번호 — 묶음을 못 만들었어도 바인드 자세로 (예전 바람 식에 본 번호가 들어가지 않게)
 		SetVec(v.Skin, XMFLOAT4(sg && sg->Simulated && posed ? 1.0f : 0.0f, skel ? (float)(std::max)(1, sg ? sg->BoneCount : 1) : 0.0f,
 			d.LeafFlutter, posed ? (std::max)(0.0f, d.WindSpeed * windScale) : 0.0f));
@@ -745,7 +746,7 @@ namespace
 		SetVec(v.CrownMin, crown ? sg->CrownMin : XMFLOAT4(0, 0, 0, 0));
 		SetVec(v.CrownDims, crown ? XMFLOAT4(sg->CrownDims.x, sg->CrownDims.y, sg->CrownDims.z, d.CrownLight) : XMFLOAT4(1, 1, 1, 0));
 		SetSrv(v.Crown, crown ? sg->CrownSrv.Get() : nullptr);
-		if (skel)
+		if (proc)
 			SetVec(v.Photo, XMFLOAT4(0, 0, 0, 0));
 		else
 			SetPhotoBark(v, d);
@@ -760,12 +761,13 @@ namespace
 		SetVec(v.LeafColor, XMFLOAT4(d.LeafColor.x, d.LeafColor.y, d.LeafColor.z, d.LeafVariation));
 		SetVec(v.LeafColor2, XMFLOAT4(d.LeafColor2.x, d.LeafColor2.y, d.LeafColor2.z, (float)(int)d.Params.Leaf));
 		SetVec(v.LeafParams, XMFLOAT4(d.LeafTransmission, d.LeafSmoothness, (float)std::clamp(d.Params.LeavesPerCard, 1, 16), d.LeafLength));
-		SetSrv(v.LeafTex, skel ? nullptr : TreeTextures::Leaf((int)d.Params.Leaf, d.Params.LeavesPerCard, d.LeafLength, d.Params.FlowerPetals));
-		SetVec(v.FlowerColor, XMFLOAT4(d.FlowerColor.x, d.FlowerColor.y, d.FlowerColor.z, d.Params.FlowerPetals > 0 ? 1.0f : 0.0f));
+		SetSrv(v.LeafTex, proc ? nullptr : TreeTextures::Leaf((int)d.Params.Leaf, d.Params.LeavesPerCard, d.LeafLength, d.Params.FlowerPetals));
+		// a = 꽃잎 수 (0 = 꽃 없음 — 셰이더 TreeIsFlower 는 0.5 넘으면 꽃, 텍스처 없는 꽃은 이 수만큼 꽃잎)
+		SetVec(v.FlowerColor, XMFLOAT4(d.FlowerColor.x, d.FlowerColor.y, d.FlowerColor.z, (float)(std::max)(0, d.Params.FlowerPetals)));
 		SetVec(v.FlowerCenter, d.FlowerCenter);
 		SetVec(v.BarkPattern, XMFLOAT4((float)(int)d.Pattern, (std::max)(d.PatternSpacing, 0.01f), d.PatternDepth, 0.0f));
-		SetVec(v.BarkPatternColor, skel ? d.BarkAccent : d.PatternColor);   // Skeletal: 수피 무늬 색 (자작 껍질눈 · 소나무 주황)
-		SetSrv(v.BarkTex, skel ? nullptr : TreeTextures::Bark());
+		SetVec(v.BarkPatternColor, proc ? d.BarkAccent : d.PatternColor);   // 텍스처 없는 수피: 무늬 색 (자작 껍질눈 · 소나무 주황)
+		SetSrv(v.BarkTex, proc ? nullptr : TreeTextures::Bark());
 		if (imp)
 		{
 			SetVec(v.ImpostorParams, XMFLOAT4((float)kFrames, imp->FrameSize, imp->CenterY, 0.35f));
@@ -1059,7 +1061,7 @@ namespace
 	// 메시 데이터 (LOD 0 · 1) 를 백그라운드 잡에서 — 이미 있거나 만드는 중이면 건너뛴다
 	void PrewarmMeshAsync(const TreeDesc& desc)
 	{
-		if (!desc.Params.Skeletal)   // 잎 아틀라스도 (첫 그리기에 구웠다) — 텍스처 없는 종은 없다
+		if (!desc.Params.Procedural())   // 잎 아틀라스도 (첫 그리기에 구웠다) — 텍스처 없는 종은 없다
 			TreeTextures::PrewarmLeafAsync((int)desc.Params.Leaf, desc.Params.LeavesPerCard, desc.LeafLength, desc.Params.FlowerPetals);
 		for (int lod = 0; lod < 2; ++lod)
 		{
@@ -1073,7 +1075,7 @@ namespace
 					continue;
 			}
 			TreeParams params = desc.Params;
-			params.LeafLengthForHull = desc.LeafLength;
+			params.LeafLengthForHull = desc.Params.Procedural() ? -1.0f : desc.LeafLength;
 			SceneStreaming::QueuePrewarmJob([params, lod, key]() {
 				auto data = std::make_shared<TreeMeshData>();
 				TreeGenerator::Generate(params, *data, lod);
@@ -1178,7 +1180,7 @@ namespace TreeRenderer
 		PROFILE_SCOPE("Trees.PrewarmGpu");
 		GetMesh(desc, 0);   // 잡이 만든 메시를 GPU 로 (없으면 여기서 만든다)
 		GetMesh(desc, 1);
-		if (desc.Params.Skeletal)   // 텍스처 없는 종: 잎 · 수피 텍스처를 만들지 않는다, 임포스터는 범위가 있을 때만
+		if (desc.Params.Procedural())   // 텍스처 없는 종: 잎 · 수피 텍스처를 만들지 않는다, 임포스터도 없다
 		{
 			return;
 		}
