@@ -2361,6 +2361,7 @@ technique11 TerrainTessTech
 // NOVA 나무 (Tree / 지형 나무) - 본 패스. 수피·잎은 실행 중에 식으로 구운 텍스처 (44. TreeCommon.fx)
 //  인스턴싱 (TreeRenderer.cpp): 정점 = 나무 메시, 인스턴스 = 월드 행렬 + 색 변화·바람 위상·LOD 섞기
 //=============================================================================
+#define NOVA_TREE_LIT   // 44 의 수관 빛 부피가 첫 방향광을 읽는다 (본 패스만)
 #include "44. TreeCommon.fx"
 
 RasterizerState TreeLeafCullNone
@@ -2383,24 +2384,26 @@ struct TreeVertexOut
     float BranchRadius : TEXCOORD5;
     float Tint : TEXCOORD6;
     float2 Fade : TEXCOORD7;
+    float2 Crown : TEXCOORD8;    // 수관 빛 부피 (Skeletal): x 해 쪽 투과, y 하늘 보임 — 격자 없으면 1
 };
 
 TreeVertexOut TreeVS(TreeVertexIn vin, TreeInstanceIn inst)
 {
     TreeVertexOut vout;
-    float3 normalW;
+    float3 normalW, axisW;
     // precise: 깊이 사전 패스와 비트까지 같은 깊이여야 EQUAL 검사가 맞는다 (최적화로 식 순서가 바뀌지 않게)
-    precise float3 posW = TreeWorldPos(vin, inst, normalW);
+    precise float3 posW = TreeWorldPosAxis(vin, inst, normalW, axisW);
     vout.PosW = posW;
     vout.PosL = vin.PosL;
     vout.NormalW = normalW;
-    vout.AxisW = normalize(mul(vin.Axis.xyz, (float3x3) inst.World));
+    vout.AxisW = axisW;   // Skeletal: 본을 따라 돈 가지 방향 · 잎 위쪽
     vout.AxisL = vin.Axis.xyz;
     vout.BranchRadius = vin.Phase.w;
     vout.UV = vin.UV;
     vout.AO = vin.Axis.w;
     vout.Seed = vin.Phase.z;
     vout.Tint = inst.Extra.x;
+    vout.Crown = TreeCrownLightInstance(vin.PosL, vin.NormalL, inst.World);
     float2 fade;
     const bool visible = TreeLodSelect(inst, fade);
     vout.Fade = fade;
@@ -2422,7 +2425,62 @@ struct TreeSurf
     bool Reflections;
 };
 
-TreeSurf TreeBarkSurface(TreeVertexOut pin)
+// 텍스처 없는 수피 (Skeletal — 44. TreeCommon.fx 의 TreeOakBark, 사실적): 경사 (m/m) 그대로 노멀.
+//  색: 판 위 = 회갈색 (판마다 · 넓은 바램 얼룩마다 조금씩), 잔 얼룩 (사진 같은 거친 결), 골 = 붉은 속껍질이 보이는 짙은 갈색,
+//  껍질 지의류 (회백 · 회녹 점), 밑동 쪽 녹조 (옅은 녹색 기), 위를 향한 면 · 밑동 골 안 이끼, 밑동 흙빛. 아주 거칠고 (윤기 없음) 골 안은 그늘
+TreeSurf TreeBarkSurfaceProc(TreeVertexOut pin)
+{
+    const float3 N0 = normalize(pin.NormalW);
+    const float3 T = normalize(cross(normalize(pin.AxisW), N0) + 1e-5f);
+    const float3 B = cross(N0, T);
+    TreeBarkProcInfo bi;
+    const float3 bark = TreeBarkProcedural(pin.UV, max(pin.BranchRadius, 0.005f), bi);
+
+    TreeSurf s;
+    s.N = normalize(N0 - (T * bark.x + B * bark.y));
+
+    const float3 base = ToLinear(gTreeBarkColor.rgb);
+    const float lum = dot(base, float3(0.3f, 0.59f, 0.11f));
+    // 판 위: 종의 수피 색 ↔ 바랜 회색 (넓은 얼룩), 판마다 ±12 %, 잔 얼룩 ±18 %. 자작의 흰 껍질은 거의 바래지 않는다
+    const int barkStyle = TreeBarkStyle();
+    const float weatherAmt = barkStyle == 2 ? 0.05f + bi.Weather * 0.1f : 0.3f + bi.Weather * 0.45f;
+    float3 plate = lerp(base, lum * float3(1.05f, 1.03f, 0.98f) * 1.25f, weatherAmt);   // 참나무 = 회갈색
+    plate *= lerp(0.88f, 1.12f, bi.Plate) * (1.0f + bi.Speckle * 0.36f);
+    // 골: 붉은 속껍질 기가 있는 짙은 갈색, 깊을수록 어둡게
+    const float3 inner = base * float3(0.4f, 0.33f, 0.27f) + float3(0.004f, 0.002f, 0.0f);   // 골: 짙은 갈색 (붉으면 녹처럼 보인다)
+    float3 albedo = lerp(plate, inner, saturate(bi.Depth * 1.1f));
+    albedo = lerp(albedo, inner * 1.2f, bi.Crack * 0.7f);
+    // 수피 꼴의 무늬 색 (BarkAccent): 자작 = 껍질눈 · 밑동 검은 골 · 잔가지 (거의 검정), 소나무 = 위쪽의 얇은 주황 껍질 (골 안은 그대로 어둡게)
+    if (barkStyle == 2 || barkStyle == 4)
+    {
+        const float mark = saturate(bi.Mark) * (barkStyle == 4 ? 1.0f - bi.Depth * 0.7f : 1.0f);
+        albedo = lerp(albedo, ToLinear(gTreeBarkPatternColor.rgb) * lerp(0.85f, 1.15f, bi.Plate) * (1.0f + bi.Speckle * 0.3f), mark);
+    }
+    // 껍질 지의류: 회백 · 회녹 (점 안도 잔 얼룩)
+    // 수피 밝기의 2 배쯤까지만 — 더 밝으면 하얀 점으로 뜬다
+    const float3 lichenColor = lerp(float3(0.16f, 0.17f, 0.145f), float3(0.12f, 0.15f, 0.09f), saturate(bi.Weather + bi.Speckle));
+    albedo = lerp(albedo, lichenColor * (1.0f + bi.Speckle * 0.5f), bi.Lichen * 0.6f * saturate(abs(gTreeBarkParams.w) * 5.0f));
+    // 녹조: 밑동 2 m 안, 판 위에 옅은 녹색 기
+    const float algae = saturate(1.0f - pin.PosL.y / 2.0f) * (0.5f + 0.5f * bi.Weather) * 0.35f;
+    albedo = lerp(albedo, albedo * float3(0.8f, 1.05f, 0.7f), algae);
+    // 이끼: 위를 향한 면 + 밑동 (3 m 아래) 의 골 안
+    const float mossNoise = TreeValueNoise(pin.PosL * 2.3f + 11.7f);
+    float moss = saturate((N0.y + 0.15f) * 1.6f) * smoothstep(0.35f, 0.75f, mossNoise + gTreeBarkColor.a * 0.5f);   // 줄기 면 방향 (골 벽마다 끼지 않게)
+    moss = max(moss, bi.Depth * smoothstep(0.35f, 0.75f, mossNoise) * saturate(1.0f - pin.PosL.y / 3.0f));
+    moss *= gTreeBarkColor.a;
+    albedo = lerp(albedo, ToLinear(gTreeMossColor.rgb) * (0.75f + bi.Speckle * 0.6f), moss);
+    // 밑동 흙빛 · 젖은 자국
+    albedo *= lerp(0.65f, 1.0f, smoothstep(-0.25f, 0.7f, pin.PosL.y));
+
+    s.Albedo = albedo * lerp(0.94f, 1.06f, pin.Tint);
+    s.Smoothness = 0.04f + gTreeBarkParams.z * 0.15f + bi.Depth * 0.04f;   // 아주 거칠다 (골 안은 조금 축축)
+    s.Occlusion = pin.AO * lerp(1.0f, 0.3f, bi.Depth) * lerp(1.0f, 0.6f, bi.Crack);
+    s.Transmission = float3(0, 0, 0);
+    s.Reflections = false;   // 거친 수피는 하늘이 비치지 않는다 (켜면 마루 위가 푸르스름하게 떴다)
+    return s;
+}
+
+TreeSurf TreeBarkSurfaceClassic(TreeVertexOut pin)
 {
     // 월드 접선 틀: T = 둘레(u 증가), B = 가지 방향(v 증가). 구운 타일에서 높이·기울기를 한 번 읽는다
     const float3 N0 = normalize(pin.NormalW);
@@ -2522,8 +2580,19 @@ TreeSurf TreeBarkSurface(TreeVertexOut pin)
     return s;
 }
 
+TreeSurf TreeBarkSurface(TreeVertexOut pin)
+{
+    TreeSurf s;
+    if (gTreeProc.x > 0.5f)
+        s = TreeBarkSurfaceProc(pin);
+    else
+        s = TreeBarkSurfaceClassic(pin);
+    return s;
+}
+
 // alphaClip: 임포스터 굽기만 자른다. 본 패스는 깊이 사전 패스가 이미 잘라 둔 깊이와 EQUAL 로 맞춘다
-TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip)
+//  front: 잎 앞면 (생성기가 삼각형 앞면을 잎 윗면으로 둔다) — 텍스처 없는 잎은 앞뒤 색 · 윤기가 다르다
+TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip, bool front)
 {
     const float4 leaf = TreeLeafSample(pin.UV, pin.Seed);
     if (alphaClip)
@@ -2565,6 +2634,79 @@ TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip)
         const float fade = saturate(1.0f - fwidth(across) * 3.5f);
         s.N = normalize(s.N - TreeSurfGrad(pin.PosW, s.N, -pv * 0.03f * halfWidth) * fade);
     }
+    else if (gTreeProc.x > 0.5f && TreeLeafStyle() >= 4)
+    {
+        // 바늘잎 (소나무 · 가문비 — 텍스처 없음): 잎마다 짙은 녹색, 뒷면은 숨구멍 줄 (흰빛 띠) 로 푸르스름, 끝은 조금 밝고 밑은 누렇다.
+        //  둥근 바늘잎이라 가로 (across) 로 노멀을 크게 굽히고 왁스 윤기, 두꺼워 투과는 작다
+        const float v = TreeHash11(pin.Seed * 37.3f + leaf.r * 3.0f);
+        float3 c = lerp(ToLinear(gTreeLeafColor.rgb), ToLinear(gTreeLeafColor2.rgb), saturate(v * gTreeLeafColor.a * 1.4f));
+        c *= lerp(0.85f, 1.12f, along) * lerp(0.88f, 1.1f, TreeHash11(pin.Seed * 91.0f));
+        c = lerp(c, c * float3(1.25f, 1.15f, 0.6f), smoothstep(0.12f, 0.0f, along) * 0.6f);   // 밑동 (잎집 쪽) 누렇게
+        const float stoma = 1.0f - smoothstep(0.15f, 0.45f, abs(across));                     // 가운데 숨구멍 띠
+        if (!front)
+            c = lerp(c, dot(c, float3(0.3f, 0.59f, 0.11f)) * float3(0.85f, 1.05f, 1.2f) + 0.012f, 0.45f * stoma);
+        c *= lerp(0.82f, 1.15f, pin.Tint);
+        s.Albedo = c;
+        s.Smoothness = saturate(gTreeLeafParams.y + (front ? 0.15f : 0.0f));
+        s.Transmission = c * float3(0.9f, 1.0f, 0.6f) * (gTreeLeafParams.x * 0.6f);
+        const float3 upv = normalize(pin.AxisW);
+        const float3 right = normalize(cross(upv, s.N) + 1e-5f);
+        s.N = normalize(s.N + right * (clamp(across, -1.0f, 1.0f) * 0.9f));
+    }
+    else if (gTreeProc.x > 0.5f)
+    {
+        // 잎 하나하나 (텍스처 없음 — Skeletal): 앞면은 짙고 매끈 (큐티클), 뒷면은 옅고 흐리며 잎맥이 밝게 도드라진다.
+        //  곁맥은 잎맥에서 비스듬히 갈래 끝으로 (갈래 수 = 44 의 TreeLeafHalfWidth 와 같은 식), 잎마다 색 · 얼룩 · 가장자리와 끝이 조금 누렇게
+        // 잎맥: 참나무 = 갈래 끝으로 가는 곁맥 (갈래 수 = 44 의 TreeLeafHalfWidth), 너도밤 = 곧고 나란한 곁맥 8 쌍 (잔물결 끝으로),
+        //  자작 = 곁맥 7 쌍 (톱니로), 단풍 = 잎몸 가운데에서 갈래 끝으로 뻗는 손바닥 잎맥 다섯
+        const int leafStyle = TreeLeafStyle();
+        const float lobes = leafStyle == 1 ? 8.0f : (leafStyle == 2 ? 7.0f : 4.0f + floor(frac(pin.Seed * 13.7f) * 2.99f));
+        const float ax = abs(across);
+        const float vph = frac(pin.Seed * 5.3f) * 0.3f + (across < 0.0f ? -0.06f : 0.06f);
+        float midrib = 1.0f - smoothstep(0.02f, 0.07f, ax);
+        const float veinW = lerp(0.08f, 0.03f, ax);
+        const float slant = leafStyle == 1 ? 0.45f : (leafStyle == 2 ? 0.55f : 0.35f);
+        const float vx = along * lobes + vph - 0.5f + (1.0f - ax) * slant;
+        float vein = (1.0f - smoothstep(veinW * 0.5f, veinW, abs(frac(vx + 0.5f) - 0.5f))) * smoothstep(0.03f, 0.12f, along) * (1.0f - midrib);
+        if (leafStyle == 3)
+        {
+            // 단풍: 잎몸 가운데 (카드 0.5, 0.47) 에서 갈래 축 (0 · ±58° · ±116°) 까지의 거리로
+            const float2 cp = float2(pin.UV.x - 0.5f, pin.UV.y - 0.47f);
+            const float th = abs(atan2(cp.x, cp.y));
+            const float kk = clamp(round(th / 1.0123f), 0.0f, 2.0f);
+            const float off = length(cp) * abs(sin(th - kk * 1.0123f));
+            vein = (1.0f - smoothstep(0.004f, 0.011f, off)) * (1.0f - smoothstep(0.85f, 1.0f, along));
+            midrib = vein * step(kk, 0.5f);
+        }
+
+        const float v = TreeHash11(pin.Seed * 37.3f);
+        float3 c = lerp(ToLinear(gTreeLeafColor.rgb), ToLinear(gTreeLeafColor2.rgb), saturate(v * gTreeLeafColor.a * 1.4f));
+        const float3 lp = float3(across * 3.0f, along * 5.0f, pin.Seed * 31.0f);
+        const float mott = TreeValueNoise(lp) * 0.6f + TreeValueNoise(lp * 2.7f + 5.0f) * 0.4f;
+        c *= lerp(0.84f, 1.14f, mott);
+        const float age = saturate(TreeHash11(pin.Seed * 91.0f) * 1.7f - 0.7f);
+        const float yellow = max(smoothstep(0.78f, 0.99f, ax), smoothstep(0.86f, 1.0f, along)) * age;
+        c = lerp(c, c * float3(1.55f, 1.3f, 0.45f) + 0.015f, yellow * 0.65f);
+        if (front)
+            c *= 0.86f * (1.0f + vein * 0.1f + midrib * 0.22f);
+        else
+            c = lerp(c, dot(c, float3(0.3f, 0.59f, 0.11f)) * float3(0.92f, 1.06f, 0.78f), 0.3f) * 1.3f * (1.0f + vein * 0.3f + midrib * 0.45f);
+        c *= lerp(0.82f, 1.15f, pin.Tint);
+        s.Albedo = c;
+        s.Smoothness = front ? saturate(gTreeLeafParams.y + 0.12f) : gTreeLeafParams.y * 0.45f;
+        s.Transmission = c * float3(1.0f, 1.1f, 0.55f) * (gTreeLeafParams.x * 1.8f) * (1.0f - vein * 0.35f - midrib * 0.5f);
+
+        // 법선: 잎맥을 따라 살짝 접힌 면 + 잎맥 (앞면은 패이고 뒷면은 도드라짐) + 잔 울퉁불퉁. 잎맥이 픽셀보다 잘면 옅게
+        const float3 up = normalize(pin.AxisW);
+        const float3 right = normalize(cross(up, s.N) + 1e-5f);
+        s.N = normalize(s.N + right * (across * 0.25f));
+        const float3 N1 = s.N;
+        const float3 gA = TreeSurfGrad(pin.PosW, N1, across);
+        const float halfWidth = 1.0f / max(length(gA), 1e-3f);
+        const float hv = (vein * 0.04f - midrib * 0.06f) * (front ? 1.0f : -1.0f) + (mott - 0.5f) * 0.015f;
+        const float fade = saturate(1.0f - max(fwidth(along) * lobes * 2.0f, fwidth(across) * 2.0f) * 1.5f);
+        s.N = normalize(N1 - TreeSurfGrad(pin.PosW, N1, hv * halfWidth) * fade);
+    }
     else
     {
         // 잎마다 두 색 사이에서 조금씩 다르게, 끝으로 갈수록 밝게, 잎맥은 연하게
@@ -2603,7 +2745,11 @@ TreeSurf TreeLeafSurface(TreeVertexOut pin, bool alphaClip)
     return s;
 }
 
-float4 TreeLit(TreeSurf s, float3 posW, float4 ssaoPosH)
+// crown: 수관 빛 부피 (Skeletal — 44 의 TreeCrownLight, 정점마다): x 해 쪽 투과, y 하늘 보임.
+//  하늘 보임 → 환경광 가림 (수관 안 · 아래가 어둡다, 바깥 잎은 하늘을 다 받는다).
+//  해 쪽 투과 → 잎 사이로 번진 해빛 (다중 산란): 잎이 반사 · 투과한 빛이 수관 안을 채운다 — 그림자 맵이 가린 안쪽 잎도
+//  해 쪽은 밝은 녹색, 반대쪽은 어둡게 (덩어리가 부피로 보인다). 바로 받는 해빛 · 그림자는 ShadeLit 그대로
+float4 TreeLit(TreeSurf s, float3 posW, float4 ssaoPosH, float2 crown)
 {
     const float3 toEye = gEyePosW - posW;
     const float distToEye = length(toEye);
@@ -2613,6 +2759,17 @@ float4 TreeLit(TreeSurf s, float3 posW, float4 ssaoPosH)
     surf.Smoothness = s.Smoothness;
     surf.Occlusion = s.Occlusion;
     surf.Emission = float3(0, 0, 0);
+    if (gTreeCrownMin.w > 0.0f)
+    {
+        // 안쪽도 이웃 잎이 튕긴 하늘빛이 조금 (0.1). Crown Light 0 ~ 1 은 가림을 옅게, 1 넘으면 번진 빛만 세게
+        surf.Occlusion *= lerp(1.0f, lerp(0.1f, 1.0f, crown.y), saturate(gTreeCrownDims.w));
+        // (GI 장면 찍기 — 발광 복셀 — 에는 넣지 않는다: 빛이 아니라 해빛이 번진 몫)
+        if (gDirLightCount > 0 && LightHits(gDirLightMask[0]) && gGIParams.z < 0.5f)
+        {
+            const float3 sun = ToLinear(gDirLights[0].Diffuse.rgb);
+            surf.Emission = sun * (crown.x * gTreeCrownDims.w) * (s.Albedo * 0.16f + s.Transmission * 0.14f);
+        }
+    }
     surf.Transmission = s.Transmission;
     surf.Highlights = true;
     surf.Reflections = s.Reflections;
@@ -2621,16 +2778,47 @@ float4 TreeLit(TreeSurf s, float3 posW, float4 ssaoPosH)
     return FinishLit(ShadeLit(surf, posW, s.N, toEye / max(distToEye, 0.0001f), ssaoPosH), 1.0f, distToEye);
 }
 
+float4 TreeLit(TreeSurf s, float3 posW, float4 ssaoPosH)
+{
+    return TreeLit(s, posW, ssaoPosH, float2(1.0f, 1.0f));
+}
+
 // 본 패스: 잎 알파·LOD 디더는 깊이 사전 패스(SsaoNormalDepth)가 이미 잘랐다. 여기서는 깊이 EQUAL + 쓰기 없음으로
 // 그 깊이와 같은 조각만 남긴다 → clip 이 없어 GPU 가 셰이더 전에 깊이로 거른다(early-Z). 겹친 잎 뒤쪽은 조명을 계산하지 않는다
 float4 TreeBarkPS(TreeVertexOut pin) : SV_Target
 {
-    return TreeLit(TreeBarkSurface(pin), pin.PosW, pin.SsaoPosH);
+    return TreeLit(TreeBarkSurface(pin), pin.PosW, pin.SsaoPosH, pin.Crown);
 }
 
-float4 TreeLeafPS(TreeVertexOut pin) : SV_Target
+float4 TreeLeafPS(TreeVertexOut pin, bool front : SV_IsFrontFace) : SV_Target
 {
-    return TreeLit(TreeLeafSurface(pin, false), pin.PosW, pin.SsaoPosH);
+    return TreeLit(TreeLeafSurface(pin, false, front), pin.PosW, pin.SsaoPosH, pin.Crown);
+}
+
+// 수피 테셀레이션 (Skeletal — 44 의 TreeTessVS · HS · TreeTessEvaluate): 변위된 점 → 본 패스 출력. 픽셀은 TreeBarkPS 그대로 (식 수피 노멀)
+[domain("tri")]
+TreeVertexOut TreeTessDS(TessPatch pt, float3 w : SV_DomainLocation, const OutputPatch<TreeTessCP, 3> tri)
+{
+    const TreeTessCP v = TreeTessEvaluate(tri, w);
+    TreeVertexOut o;
+    precise float3 posW = v.PosW;
+    o.PosW = posW;
+    // 깊이 사전 패스 (28 의 TreeNormalDepthTessDS) 와 같은 식: 월드 위치 × CPU 에서 곱한 ViewProj
+    precise float4 posH = mul(float4(posW, 1.0f), gViewProj);
+    o.PosH = posH;
+    o.PosL = v.PosL;
+    o.NormalW = v.NormalW;
+    o.AxisW = v.AxisW;
+    o.UV = v.UV;
+    o.SsaoPosH = mul(float4(posW, 1.0f), gViewProjTex);
+    o.AO = v.AO;
+    o.Seed = v.Seed;
+    o.AxisL = v.AxisL;
+    o.BranchRadius = v.BranchRadius;
+    o.Tint = v.Tint;
+    o.Fade = v.Fade;
+    o.Crown = v.Crown;
+    return o;
 }
 
 // ---------------------------------------------------------------- 임포스터 굽기 (물체 공간 = 월드, 바람 0)
@@ -2649,7 +2837,7 @@ TreeBakeOut TreeBake(TreeSurf s)
 }
 
 TreeBakeOut TreeBarkBakePS(TreeVertexOut pin) { return TreeBake(TreeBarkSurface(pin)); }
-TreeBakeOut TreeLeafBakePS(TreeVertexOut pin) { return TreeBake(TreeLeafSurface(pin, true)); }
+TreeBakeOut TreeLeafBakePS(TreeVertexOut pin) { return TreeBake(TreeLeafSurface(pin, true, true)); }
 
 // ---------------------------------------------------------------- 임포스터 (멀리 있는 나무 = 카메라를 보는 사각형 하나)
 struct TreeImpostorOut
@@ -2711,6 +2899,21 @@ technique11 TreeBarkTech
     pass P0
     {
         SetVertexShader(CompileShader(vs_5_0, TreeVS()));
+        SetGeometryShader(NULL);
+        SetPixelShader(CompileShader(ps_5_0, TreeBarkPS()));
+        SetDepthStencilState(TreeDepthEqual, 0);
+    }
+}
+#endif
+
+#ifndef NOVA_NO_ENGINE_TECHNIQUES   // 데칼 등 함수만 쓰는 파일은 기법을 뺀다
+technique11 TreeBarkTessTech
+{
+    pass P0
+    {
+        SetVertexShader(CompileShader(vs_5_0, TreeTessVS()));
+        SetHullShader(CompileShader(hs_5_0, TreeTessHS()));
+        SetDomainShader(CompileShader(ds_5_0, TreeTessDS()));
         SetGeometryShader(NULL);
         SetPixelShader(CompileShader(ps_5_0, TreeBarkPS()));
         SetDepthStencilState(TreeDepthEqual, 0);

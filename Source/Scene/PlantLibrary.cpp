@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "PlantLibrary.h"
 #include <mutex>
+#include <functional>
 
 // 기후대별 식생 종 — 기후 범위는 연평균 기온 (°C) · 습도 (0 ~ 1). 모양 · 색은 실제 종을 보고 맞춘 근사값.
 //  틀 (Deciduous · Conifer · Palm · Shrub · Grass · Fern · Rosette · Flower · Cactus) 에서 시작해 종마다 몇 값을 바꾼다
@@ -1235,6 +1236,105 @@ namespace
 			Grass(d, 0.5f, 5, 9, 0.1f);
 			p.Droop = 0.15f; p.CardSpread = 10.0f; p.Leaf = LS::Needle; p.LeavesPerCard = 14; p.CardSegments = 2;
 			d.LeafColor = C3(0.3f, 0.46f, 0.18f); d.LeafColor2 = C3(0.38f, 0.5f, 0.2f);
+		});
+
+		// ================================================================ 차세대 식생 규격 (docs/FOLIAGE_NEXTGEN.md) — 쇼케이스 (흔함 0: PCG 가 고르지 않는다)
+		//  영국 참나무 (Quercus robur) 한 그루: 짧고 굵은 줄기 · 판근, 넓게 퍼진 굵은 가지, 갈래 잎 하나하나, 본 ~700 개 GPU 바람, 텍스처 0 장
+		{
+			Species& s = b.Add("English Oak (Next-Gen)", "Showcase", L::Canopy, { 6.0f, 16.0f, 0.4f, 0.85f, 30.0f, 0.0f }, 0.0f);
+			TreeParams& p = s.Desc.Params; TreeDesc& d = s.Desc;
+			p.Skeletal = true;
+			p.Height = 12.0f; p.Radius = 0.45f; p.TipRadius = 0.22f; p.Flare = 0.55f; p.Gnarl = 0.28f; p.Lean = 0.0f;
+			p.CrownShape = CR::Hemispherical; p.RadialSegments = 24;   // 아래 가지가 가장 길다 → 넓게 퍼진 수관
+			p.Levels = 3;
+			// 굵은 가지 8 개가 낮게 (25 %) 에서 비스듬히 올라가며 퍼진다 → 가지 144 개 → 짧은 순 ~2000 개 × 잎 뭉치 52 장 (~10.5 만 장).
+			//  수관이 잎 덩어리로 차야 빛이 부피로 읽힌다 (수관 빛 부피 — 예전 44 장 · 0.16 m 는 하늘이 38 % 비쳤다)
+			p.L[0] = Lv(8, 0.25f, 62.0f, 15.0f, 0.88f, 0.2f, 0.06f, 0.12f, 0.6f, 0.45f);
+			p.L[1] = Lv(18, 0.05f, 52.0f, 18.0f, 0.5f, 0.25f, 0.12f, 0.1f, 0.5f, 0.5f);
+			p.L[2] = Lv(14, 0.05f, 45.0f, 20.0f, 0.32f, 0.35f, 0.08f, 0.2f, 0.55f, 0.4f);
+			p.Leaf = LS::Lobed; p.LeafCards = 52; p.LeavesPerCard = 1; p.LeafCardSize = 0.17f; p.LeafStart = 0.15f;
+			d.BarkColor = C3(0.30f, 0.27f, 0.24f); d.MossColor = C3(0.32f, 0.4f, 0.17f); d.Moss = 0.25f;
+			d.RidgeDepth = 1.5f; d.RidgeFrequency = 16.0f; d.BarkSmoothness = 0.1f; d.BarkFleck = 0.15f;
+			d.LeafColor = C3(0.2f, 0.36f, 0.09f); d.LeafColor2 = C3(0.34f, 0.45f, 0.12f); d.LeafVariation = 0.55f; d.LeafTransmission = 0.7f; d.LeafSmoothness = 0.4f;
+			d.WindDirection = 30.0f; d.WindSpeed = 6.0f; d.WindResponse = 1.0f; d.Stiffness = 1.0f; d.Gust = 0.55f; d.LeafFlutter = 0.25f;
+			// 임포스터 없음 (Billboard = Cull — 텍스처를 굽지 않는다): 60 m 까지 전체 메시, 그 뒤 LOD1
+			d.LodDistance = 60.0f; d.BillboardDistance = 1500.0f; d.CullDistance = 1500.0f;
+			d.Invalidate();
+		}
+		// ---- 차세대 규격의 다른 종 (같은 Showcase 기후대 · 흔함 0): 잎 꼴 (배치 · 모양 · 잎맥) 과 수피 꼴이 종마다.
+		//  가지 수는 kMaxBranches (4000) 안, 잎은 종마다 수관을 채우는 만큼. 임포스터 없음 (텍스처 VRAM 0)
+		auto nextGen = [&](const char* name, std::function<void(TreeParams&, TreeDesc&)> fill) {
+			Species& s = b.Add(name, "Showcase", L::Canopy, { 6.0f, 16.0f, 0.4f, 0.85f, 30.0f, 0.0f }, 0.0f);
+			TreeParams& p = s.Desc.Params; TreeDesc& d = s.Desc;
+			p.Skeletal = true; p.Levels = 3; p.Lean = 0.0f; p.RadialSegments = 24; p.LeavesPerCard = 1;
+			d.WindDirection = 30.0f; d.WindSpeed = 6.0f; d.WindResponse = 1.0f; d.Stiffness = 1.0f; d.Gust = 0.5f; d.LeafFlutter = 0.25f;
+			d.LodDistance = 60.0f; d.BillboardDistance = 1500.0f; d.CullDistance = 1500.0f;
+			fill(p, d);
+			d.Invalidate();
+		};
+		// 너도밤: 매끈한 회색 줄기가 높이 올라가 둥근 수관, 비스듬히 오르는 굵은 가지, 납작한 잎 가지 (두 줄 어긋나기, 잎 8 ~ 10 cm · 윤기)
+		nextGen("European Beech (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 18.0f; p.Radius = 0.42f; p.TipRadius = 0.2f; p.Flare = 0.4f; p.Gnarl = 0.12f; p.CrownShape = CR::Spherical;
+			p.L[0] = Lv(8, 0.3f, 48.0f, 12.0f, 0.65f, 0.2f, 0.05f, 0.15f, 0.55f, 0.25f);
+			p.L[1] = Lv(22, 0.08f, 50.0f, 15.0f, 0.5f, 0.25f, 0.1f, 0.12f, 0.5f, 0.35f);
+			p.L[2] = Lv(26, 0.08f, 50.0f, 18.0f, 0.35f, 0.3f, 0.05f, 0.1f, 0.55f, 0.35f);
+			p.LeafStyle = TreeParams::ProcLeaf::Beech; p.Leaf = LS::Broad; p.LeafCards = 24; p.LeafCardSize = 0.14f; p.LeafStart = 0.1f;
+			d.BarkStyle = TreeDesc::ProcBark::Beech;
+			d.BarkColor = C3(0.46f, 0.45f, 0.43f); d.MossColor = C3(0.3f, 0.42f, 0.16f); d.Moss = 0.15f;
+			d.RidgeDepth = 1.0f; d.RidgeFrequency = 10.0f; d.BarkSmoothness = 0.9f; d.BarkFleck = 0.08f;
+			d.LeafColor = C3(0.2f, 0.38f, 0.1f); d.LeafColor2 = C3(0.32f, 0.47f, 0.12f); d.LeafVariation = 0.45f; d.LeafTransmission = 0.7f; d.LeafSmoothness = 0.5f;
+		});
+		// 자작: 가는 흰 줄기 (껍질눈 · 밑동 검은 골), 위로 오르는 가지에서 길게 늘어진 잔가지, 작은 세모꼴 겹톱니 잎 (5 ~ 6 cm) 이 밝다
+		nextGen("Silver Birch (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 16.0f; p.Radius = 0.22f; p.TipRadius = 0.12f; p.Flare = 0.3f; p.Gnarl = 0.1f; p.CrownShape = CR::Flame;
+			p.L[0] = Lv(18, 0.33f, 42.0f, 12.0f, 0.5f, 0.2f, 0.15f, 0.25f, 0.5f, 0.2f);
+			p.L[1] = Lv(16, 0.1f, 40.0f, 15.0f, 0.6f, 0.25f, 0.55f, 0.0f, 0.5f, 0.3f);
+			p.L[2] = Lv(12, 0.1f, 35.0f, 15.0f, 0.45f, 0.3f, 0.8f, 0.0f, 0.5f, 0.3f);
+			p.LeafStyle = TreeParams::ProcLeaf::Birch; p.Leaf = LS::Oval; p.LeafCards = 24; p.LeafCardSize = 0.09f; p.LeafStart = 0.1f;
+			d.BarkStyle = TreeDesc::ProcBark::Birch; d.BarkAccent = C3(0.07f, 0.06f, 0.06f);
+			d.BarkColor = C3(0.88f, 0.87f, 0.84f); d.MossColor = C3(0.35f, 0.42f, 0.18f); d.Moss = 0.05f;
+			d.RidgeDepth = 1.0f; d.RidgeFrequency = 14.0f; d.BarkSmoothness = 1.2f; d.BarkFleck = 0.05f;
+			d.LeafColor = C3(0.36f, 0.52f, 0.14f); d.LeafColor2 = C3(0.5f, 0.6f, 0.18f); d.LeafVariation = 0.5f; d.LeafTransmission = 0.8f; d.LeafSmoothness = 0.35f;
+			d.LeafFlutter = 0.35f;   // 가는 잎자루 — 잘 떤다
+		});
+		// 단풍 (노르웨이 단풍): 둥글고 빽빽한 수관, 손바닥 꼴 다섯 갈래 잎 (잎몸 ~14 cm, 긴 잎자루) 마주나기, 잘게 얽힌 얕은 골 수피
+		nextGen("Norway Maple (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 15.0f; p.Radius = 0.4f; p.TipRadius = 0.2f; p.Flare = 0.4f; p.Gnarl = 0.18f; p.CrownShape = CR::Spherical;
+			p.L[0] = Lv(9, 0.3f, 50.0f, 15.0f, 0.65f, 0.2f, 0.05f, 0.15f, 0.55f, 0.35f);
+			p.L[1] = Lv(18, 0.08f, 50.0f, 15.0f, 0.5f, 0.25f, 0.1f, 0.12f, 0.5f, 0.35f);
+			p.L[2] = Lv(22, 0.08f, 45.0f, 18.0f, 0.33f, 0.3f, 0.05f, 0.12f, 0.55f, 0.35f);
+			p.LeafStyle = TreeParams::ProcLeaf::Maple; p.Leaf = LS::Lobed; p.LeafCards = 14; p.LeafCardSize = 0.22f; p.LeafStart = 0.1f;
+			d.BarkStyle = TreeDesc::ProcBark::Maple;
+			d.BarkColor = C3(0.42f, 0.38f, 0.34f); d.MossColor = C3(0.32f, 0.4f, 0.16f); d.Moss = 0.2f;
+			d.RidgeDepth = 1.0f; d.RidgeFrequency = 20.0f; d.BarkSmoothness = 0.15f; d.BarkFleck = 0.15f;
+			d.LeafColor = C3(0.18f, 0.38f, 0.08f); d.LeafColor2 = C3(0.3f, 0.46f, 0.1f); d.LeafVariation = 0.45f; d.LeafTransmission = 0.7f; d.LeafSmoothness = 0.35f;
+		});
+		// 소나무 (구주소나무): 곧은 줄기 위쪽에만 수관, 거의 수평으로 뻗어 끝이 들린 가지, 가지 끝에 푸르스름한 바늘잎 다발.
+		//  아래 줄기는 회갈색 두꺼운 판, 줄기의 45 % 위 · 가지는 얇게 벗겨지는 주황 껍질
+		nextGen("Scots Pine (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 20.0f; p.Radius = 0.32f; p.TipRadius = 0.1f; p.Flare = 0.3f; p.Gnarl = 0.1f; p.CrownShape = CR::Hemispherical;
+			p.L[0] = Lv(22, 0.55f, 75.0f, 15.0f, 0.38f, 0.25f, 0.1f, 0.2f, 0.4f, 0.3f);
+			p.L[1] = Lv(14, 0.15f, 50.0f, 15.0f, 0.5f, 0.25f, 0.15f, 0.25f, 0.5f, 0.3f);
+			p.L[2] = Lv(12, 0.2f, 45.0f, 15.0f, 0.45f, 0.25f, 0.1f, 0.3f, 0.5f, 0.3f);
+			p.LeafStyle = TreeParams::ProcLeaf::Pine; p.Leaf = LS::Needle; p.LeafCards = 14; p.LeafCardSize = 0.11f; p.LeafStart = 0.35f;
+			d.BarkStyle = TreeDesc::ProcBark::Pine; d.BarkAccent = C3(0.62f, 0.38f, 0.24f);
+			d.BarkColor = C3(0.36f, 0.3f, 0.26f); d.MossColor = C3(0.3f, 0.36f, 0.16f); d.Moss = 0.05f;
+			d.RidgeDepth = 1.2f; d.RidgeFrequency = 10.0f; d.BarkSmoothness = 0.1f; d.BarkFleck = 0.05f;
+			d.LeafColor = C3(0.2f, 0.34f, 0.2f); d.LeafColor2 = C3(0.28f, 0.42f, 0.24f); d.LeafVariation = 0.35f; d.LeafTransmission = 0.3f; d.LeafSmoothness = 0.35f;
+			d.Stiffness = 1.2f; d.LeafFlutter = 0.1f;
+		});
+		// 가문비 (독일가문비): 원뿔 수관, 거의 수평인 가지에서 커튼처럼 늘어진 잔가지, 짧은 바늘잎이 잔가지를 빙 둘러 (병 솔), 얇은 비늘 수피
+		nextGen("Norway Spruce (Next-Gen)", [](TreeParams& p, TreeDesc& d) {
+			p.Height = 24.0f; p.Radius = 0.36f; p.TipRadius = 0.05f; p.Flare = 0.45f; p.Gnarl = 0.03f; p.CrownShape = CR::Conical;
+			p.L[0] = Lv(60, 0.06f, 95.0f, 8.0f, 0.26f, 0.15f, 0.4f, 0.05f, 0.3f, 0.08f);
+			p.L[1] = Lv(16, 0.08f, 60.0f, 12.0f, 0.45f, 0.2f, 0.55f, 0.0f, 0.5f, 0.12f);
+			p.L[2] = Lv(7, 0.15f, 55.0f, 12.0f, 0.4f, 0.2f, 0.3f, 0.0f, 0.5f, 0.15f);
+			p.LeafStyle = TreeParams::ProcLeaf::Spruce; p.Leaf = LS::Needle; p.LeafCards = 12; p.LeafCardSize = 0.24f; p.LeafStart = 0.05f;
+			d.BarkStyle = TreeDesc::ProcBark::Spruce;
+			d.BarkColor = C3(0.4f, 0.32f, 0.27f); d.MossColor = C3(0.3f, 0.38f, 0.16f); d.Moss = 0.25f;
+			d.RidgeDepth = 1.0f; d.RidgeFrequency = 18.0f; d.BarkSmoothness = 0.1f; d.BarkFleck = 0.15f;
+			d.LeafColor = C3(0.14f, 0.3f, 0.13f); d.LeafColor2 = C3(0.2f, 0.36f, 0.16f); d.LeafVariation = 0.3f; d.LeafTransmission = 0.25f; d.LeafSmoothness = 0.3f;
+			d.Stiffness = 1.2f; d.LeafFlutter = 0.08f;
 		});
 
 		return std::move(b.List);

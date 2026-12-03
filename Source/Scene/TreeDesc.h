@@ -21,6 +21,13 @@ struct TreeDesc
 	// 수피 무늬 (구운 균열 타일 위에 셰이더가 식으로 더한다 — 법선 · 색): 0 균열만, 1 마디 고리 (대나무 · 야자 잎 자국),
 	//  2 세로 골 (선인장), 3 잎자루 밑 (대추야자 — 엇갈린 비늘)
 	enum class BarkPattern { Cracks, Rings, Ribs, LeafBases };
+	// Skeletal (텍스처 없는 수피, 44 의 TreeProcBark — gTreeProc.y): 종마다 판 · 골 · 무늬
+	//  Oak = 판과 깊은 골, Beech = 매끈한 회색 (지의류 얼룩), Birch = 흰 껍질 + 가로 껍질눈 · 밑동 검은 골, Maple = 잘게 얽힌 얕은 골,
+	//  Pine = 아래는 두꺼운 판 · 위는 얇게 벗겨지는 주황 껍질, Spruce = 얇은 비늘
+	enum class ProcBark { Oak, Beech, Birch, Maple, Pine, Spruce };
+	static constexpr int kProcBarks = 6;
+	ProcBark BarkStyle = ProcBark::Oak;
+	XMFLOAT4 BarkAccent = { 0.08f, 0.07f, 0.06f, 1.0f };   // Skeletal 무늬 색 (감마): 자작 껍질눈 · 밑동 검은 골, 소나무 위쪽 주황 껍질
 	BarkPattern Pattern = BarkPattern::Cracks;
 	float PatternSpacing = 0.3f;   // 고리 간격 · 비늘 높이 (m) / 골 수 (둘레 1 m 당)
 	float PatternDepth = 0.5f;     // 깊이 (0 ~ 1)
@@ -34,6 +41,8 @@ struct TreeDesc
 	XMFLOAT4 LeafColor2 = { 0.45f, 0.53f, 0.13f, 1.0f };
 	float LeafVariation = 0.6f;
 	float LeafTransmission = 0.6f;
+	// 수관 빛 부피 (Skeletal): 잎 덩어리를 부피로 — 안쪽 · 아래 환경광 가림 + 잎 사이로 번진 해빛 (1 = 계산 그대로, 0 = 끔)
+	float CrownLight = 1.0f;
 	float LeafSmoothness = 0.35f;
 	float LeafLength = 0.34f;   // 카드 안 잎 길이 (카드 비율)
 
@@ -47,6 +56,11 @@ struct TreeDesc
 	float TrunkSway = 0.25f;       // m (높이 9 m 나무 기준)
 	float BranchSway = 0.2f;
 	float LeafFlutter = 0.03f;
+	// 바람 — Skeletal (본 · GPU 동역학, 70. TreeWind.fx). Unreal Dynamic Wind 처럼 물리 단위: 풍속 (m/s) 의 제곱으로 가지를 민다
+	float WindSpeed = 5.0f;        // m/s
+	float WindResponse = 1.0f;     // 바람에 휘는 정도 (1 = 계산 그대로)
+	float Stiffness = 1.0f;        // 1 보다 크면 빠르고 덜 휜다 (고유 진동수 배율)
+	float Gust = 0.5f;             // 돌풍 (풍속이 흔들리는 비율, 0 ~ 1)
 
 	// ---- LOD (카메라 거리, m. 나무 크기 배율로 나눈 거리로 비교)
 	float LodDistance = 35.0f;         // 전체 메시 → 중간 메시

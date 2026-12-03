@@ -61,12 +61,24 @@ json TreeDesc::ToJson() const
 		j["bark"]["pattern"] = { { "kind", (int)Pattern }, { "spacing", PatternSpacing }, { "depth", PatternDepth }, { "color", Color4(PatternColor) } };
 	if (!BarkMaterial.empty())
 		j["bark"]["material"] = BarkMaterial;
+	if (Params.Skeletal)   // 예전 나무의 저장 · Hash 가 그대로
+	{
+		j["bark"]["style"] = (int)BarkStyle;
+		j["bark"]["accent"] = Color4(BarkAccent);
+	}
 	j["leaves"] = { { "color", Color4(LeafColor) }, { "color2", Color4(LeafColor2) }, { "variation", LeafVariation },
 		{ "transmission", LeafTransmission }, { "smoothness", LeafSmoothness }, { "length", LeafLength } };
+	if (Params.Skeletal)   // 예전 나무의 저장 · Hash 가 그대로
+		j["leaves"]["crownLight"] = CrownLight;
 	if (Params.FlowerPetals > 0)
 		j["flowers"] = { { "color", Color4(FlowerColor) }, { "center", Color4(FlowerCenter) } };
 	j["wind"] = { { "strength", WindStrength }, { "direction", WindDirection }, { "trunkSway", TrunkSway },
 		{ "branchSway", BranchSway }, { "leafFlutter", LeafFlutter } };
+	if (Params.Skeletal)   // 예전 나무의 저장 · Hash 가 그대로
+	{
+		j["wind"]["speed"] = WindSpeed; j["wind"]["response"] = WindResponse;
+		j["wind"]["stiffness"] = Stiffness; j["wind"]["gust"] = Gust;
+	}
 	j["lod"] = { { "lodDistance", LodDistance }, { "billboardDistance", BillboardDistance }, { "cullDistance", CullDistance } };
 	j["castShadows"] = CastShadows;
 	return j;
@@ -90,6 +102,8 @@ void TreeDesc::FromJson(const json& j)
 		Moss = b.value("moss", Moss); RidgeDepth = b.value("ridgeDepth", RidgeDepth); RidgeFrequency = b.value("ridgeFrequency", RidgeFrequency);
 		BarkMaterial = b.value("material", BarkMaterial);
 		BarkSmoothness = b.value("smoothness", BarkSmoothness); BarkFleck = b.value("fleck", BarkFleck);
+		BarkStyle = (ProcBark)std::clamp(b.value("style", 0), 0, kProcBarks - 1);   // 없으면 Oak (예전 차세대 참나무)
+		ReadColor(b, "accent", BarkAccent);
 		if (b.contains("pattern"))
 		{
 			const json& pt = b["pattern"];
@@ -104,6 +118,7 @@ void TreeDesc::FromJson(const json& j)
 		ReadColor(l, "color", LeafColor); ReadColor(l, "color2", LeafColor2);
 		LeafVariation = l.value("variation", LeafVariation); LeafTransmission = l.value("transmission", LeafTransmission);
 		LeafSmoothness = l.value("smoothness", LeafSmoothness); LeafLength = l.value("length", LeafLength);
+		CrownLight = l.value("crownLight", CrownLight);
 	}
 	if (j.contains("flowers"))
 	{
@@ -115,6 +130,8 @@ void TreeDesc::FromJson(const json& j)
 		const json& w = j["wind"];
 		WindStrength = w.value("strength", WindStrength); WindDirection = w.value("direction", WindDirection);
 		TrunkSway = w.value("trunkSway", TrunkSway); BranchSway = w.value("branchSway", BranchSway); LeafFlutter = w.value("leafFlutter", LeafFlutter);
+		WindSpeed = w.value("speed", WindSpeed); WindResponse = w.value("response", WindResponse);
+		Stiffness = w.value("stiffness", Stiffness); Gust = w.value("gust", Gust);
 	}
 	if (j.contains("lod"))
 	{
@@ -192,8 +209,18 @@ bool TreeDesc::DrawInspector(const char* statsText)
 	if (Foldout("Leaves", 0, true, false))
 	{
 		static const char* kShape[] = { "Broad", "Oval", "Needle", "Blade", "Frond", "Round", "Lobed", "Scale" };
-		int leaf = (int)Params.Leaf;
-		if (Dropdown("Shape", &leaf, kShape, TreeParams::kLeafShapes, 1)) { Params.Leaf = (TreeParams::LeafShape)leaf; changed = true; }
+		if (Params.Skeletal)
+		{
+			// 텍스처 없는 잎 (차세대): 잎 꼴이 배치 · 모양 · 잎맥을 함께 정한다
+			static const char* kStyle[] = { "Oak", "Beech", "Birch", "Maple", "Pine (Needles)", "Spruce (Needles)" };
+			int style = (int)Params.LeafStyle;
+			if (Dropdown("Leaf Style", &style, kStyle, TreeParams::kProcLeaves, 1)) { Params.LeafStyle = (TreeParams::ProcLeaf)style; changed = true; }
+		}
+		else
+		{
+			int leaf = (int)Params.Leaf;
+			if (Dropdown("Shape", &leaf, kShape, TreeParams::kLeafShapes, 1)) { Params.Leaf = (TreeParams::LeafShape)leaf; changed = true; }
+		}
 		changed |= Int("Cards per Branch", &Params.LeafCards, 1);
 		changed |= Int("Leaves per Card", &Params.LeavesPerCard, 1);
 		changed |= Slider("Card Size", &Params.LeafCardSize, 0.1f, 3.0f, 1);
@@ -207,6 +234,8 @@ bool TreeDesc::DrawInspector(const char* statsText)
 		changed |= Slider("Variation", &LeafVariation, 0.0f, 1.0f, 1);
 		changed |= Slider("Transmission", &LeafTransmission, 0.0f, 1.5f, 1);
 		changed |= Slider("Smoothness", &LeafSmoothness, 0.0f, 1.0f, 1);
+		if (Params.Skeletal)
+			changed |= Slider("Crown Light (Volume)", &CrownLight, 0.0f, 2.0f, 1);
 	}
 	if (Foldout("Flowers", 0, false, false))
 	{
@@ -220,6 +249,14 @@ bool TreeDesc::DrawInspector(const char* statsText)
 	}
 	if (Foldout("Bark", 0, true, false))
 	{
+		if (Params.Skeletal)
+		{
+			static const char* kBark[] = { "Oak", "Beech", "Birch", "Maple", "Pine", "Spruce" };
+			int style = (int)BarkStyle;
+			if (Dropdown("Bark Style", &style, kBark, kProcBarks, 1)) { BarkStyle = (ProcBark)style; changed = true; }
+			if (BarkStyle == ProcBark::Birch || BarkStyle == ProcBark::Pine)
+				changed |= UnityGUI::Color("Accent Color", &BarkAccent.x, 1);
+		}
 		changed |= UnityGUI::Color("Color", &BarkColor.x, 1);
 		changed |= Slider("Ridge Depth", &RidgeDepth, 0.0f, 2.0f, 1);
 		changed |= Slider("Ridge Frequency", &RidgeFrequency, 1.0f, 40.0f, 1);
@@ -239,10 +276,23 @@ bool TreeDesc::DrawInspector(const char* statsText)
 	}
 	if (Foldout("Wind", 0, true, false))
 	{
-		changed |= Slider("Strength", &WindStrength, 0.0f, 2.0f, 1);
+		// Skeletal: 본마다 GPU 스프링 (풍속 m/s · 강성 · 돌풍). 끄면 예전 정점 흔들림 (세기 · 줄기 · 가지)
+		if (Toggle("Skeletal (GPU Bones)", &Params.Skeletal, 1))
+			changed = true;
 		changed |= Slider("Direction", &WindDirection, -180.0f, 180.0f, 1);
-		changed |= Slider("Trunk Sway", &TrunkSway, 0.0f, 2.0f, 1);
-		changed |= Slider("Branch Sway", &BranchSway, 0.0f, 1.0f, 1);
+		if (Params.Skeletal)
+		{
+			changed |= Slider("Wind Speed (m/s)", &WindSpeed, 0.0f, 30.0f, 1);
+			changed |= Slider("Response", &WindResponse, 0.0f, 3.0f, 1);
+			changed |= Slider("Stiffness", &Stiffness, 0.25f, 4.0f, 1);
+			changed |= Slider("Gust", &Gust, 0.0f, 1.0f, 1);
+		}
+		else
+		{
+			changed |= Slider("Strength", &WindStrength, 0.0f, 2.0f, 1);
+			changed |= Slider("Trunk Sway", &TrunkSway, 0.0f, 2.0f, 1);
+			changed |= Slider("Branch Sway", &BranchSway, 0.0f, 1.0f, 1);
+		}
 		changed |= Slider("Leaf Flutter", &LeafFlutter, 0.0f, 0.2f, 1);
 	}
 	if (Foldout("LOD", 0, true, false))

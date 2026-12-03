@@ -542,6 +542,35 @@ float4 TreeNormalDepthLeafPS(TreeNormalDepthOut pin) : SV_Target
     return float4(normalize(pin.NormalV), pin.PosV.z);
 }
 
+// 수피 테셀레이션 (Skeletal — 44 의 TreeTessEvaluate): 본 패스 (32 의 TreeTessDS) 와 같은 변위 → 같은 깊이 (EQUAL)
+[domain("tri")]
+TreeNormalDepthOut TreeNormalDepthTessDS(TessPatch pt, float3 w : SV_DomainLocation, const OutputPatch<TreeTessCP, 3> tri)
+{
+    const TreeTessCP v = TreeTessEvaluate(tri, w);
+    TreeNormalDepthOut o;
+    precise float3 posW = v.PosW;
+    o.PosV = mul(float4(posW, 1.0f), gView).xyz;
+    o.NormalV = mul(v.NormalW, (float3x3) gView);
+    precise float4 posH = mul(float4(posW, 1.0f), gWorldViewProj);
+    o.PosH = posH;
+    o.UV = v.UV;
+    o.Seed = v.Seed;
+    o.Fade = v.Fade;
+    return o;
+}
+
+technique11 TreeNormalDepthBarkTessTech
+{
+    pass P0
+    {
+        SetVertexShader(CompileShader(vs_5_0, TreeTessVS()));
+        SetHullShader(CompileShader(hs_5_0, TreeTessHS()));
+        SetDomainShader(CompileShader(ds_5_0, TreeNormalDepthTessDS()));
+        SetGeometryShader(NULL);
+        SetPixelShader(CompileShader(ps_5_0, TreeNormalDepthBarkPS()));
+    }
+}
+
 struct TreeImpostorNDOut
 {
     float4 PosH : SV_POSITION;

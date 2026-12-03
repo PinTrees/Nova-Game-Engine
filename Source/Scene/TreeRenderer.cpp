@@ -39,6 +39,12 @@ namespace
 		Vec3 BoundsMin, BoundsMax;
 		std::vector<XMFLOAT3> Positions;
 		std::vector<uint32_t> Indices;
+		std::vector<TreeBone> Bones;   // Skeletal (LOD0 의 본을 시뮬레이션이 쓴다 — LOD1 도 같은 본 번호)
+		// 수관 빛 부피 (Skeletal LOD0 — LOD1 도 같이 쓴다): 칸마다 투과율 SH L1 (half 4 개)
+		std::vector<uint16_t> Crown;
+		XMFLOAT4 CrownMin = { 0, 0, 0, 0 };    // xyz 격자 시작, w 1 / 칸 크기
+		XMFLOAT4 CrownDims = { 0, 0, 0, 0 };   // xyz 칸 수
+		XMFLOAT2 CrownLeafStats = { 0, 0 };    // 잎 자리 평균 (위 하늘 보임, 사방 투과) — 진단
 		uint32_t LastFrame = 0;   // 마지막으로 쓴 프레임 (캐시에서 버릴 때)
 	};
 	std::map<std::string, std::shared_ptr<GpuMesh>> s_Meshes;
@@ -99,6 +105,14 @@ namespace
 		for (const TreeVertex& v : data.Vertices)
 			mesh->Positions.push_back(v.Pos);
 		mesh->Indices = data.Indices;
+		mesh->Bones = data.Bones;
+		if (!data.Crown.empty() && data.CrownCell > 0.0f)
+		{
+			mesh->Crown = data.Crown;
+			mesh->CrownMin = XMFLOAT4(data.CrownMin.x, data.CrownMin.y, data.CrownMin.z, 1.0f / data.CrownCell);
+			mesh->CrownDims = XMFLOAT4((float)data.CrownDims[0], (float)data.CrownDims[1], (float)data.CrownDims[2], 0.0f);
+			mesh->CrownLeafStats = data.CrownLeafStats;
+		}
 		if (!data.Vertices.empty() && !data.Indices.empty())
 		{
 			auto device = Application::GetI()->GetDevice();
@@ -114,8 +128,8 @@ namespace
 			device->CreateBuffer(&bd, &init, mesh->IB.GetAddressOf());
 		}
 		const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-		EditorLog::Write("Tree", "%s seed %d LOD%d: %d vertices, %u triangles, %d branches, %d leaf cards (%.1f ms)", pre ? "uploaded (generated in the background)" : "generated",
-			desc.Params.Seed, lod, mesh->VertexCount, (unsigned)(data.Indices.size() / 3), mesh->BranchCount, mesh->LeafCardCount, ms);
+		EditorLog::Write("Tree", "%s seed %d LOD%d: %d vertices, %u triangles, %d branches, %d leaf cards, %d bones (%.1f ms)", pre ? "uploaded (generated in the background)" : "generated",
+			desc.Params.Seed, lod, mesh->VertexCount, (unsigned)(data.Indices.size() / 3), mesh->BranchCount, mesh->LeafCardCount, (int)data.Bones.size(), ms);
 
 		// 슬라이더를 끌면 모양이 많이 생기므로 버리되, 최근 600 프레임 안에 쓴 것은 남긴다 — 식생 종 100 여 개 x 변형 x LOD 라
 		//  예전처럼 64 개 넘으면 잡힌 곳 없는 것을 다 버리면, 프레임마다 버리고 다시 만들었다 (50 km 월드 616 ms)
@@ -157,10 +171,20 @@ namespace
 		FxVar* LodRange = nullptr;
 		FxVar* LodEye = nullptr;
 		FxVar *Photo = nullptr, *PhotoTint = nullptr, *PhotoColor = nullptr, *PhotoNormal = nullptr;
+		FxVar *Skin = nullptr, *Proc = nullptr, *BonePose = nullptr;   // Skeletal (차세대 규격)
+		FxVar *Crown = nullptr, *CrownMin = nullptr, *CrownDims = nullptr;   // 수관 빛 부피 (Skeletal)
+		// 수피 테셀레이션 (Skeletal — 본 · 깊이 프리패스만, 그림자는 그대로): 기법 + 60. Tessellation.fx 의 나눔 값
+		FxTechnique* BarkTess = nullptr;
+		FxVar *TessViewProj = nullptr, *TessEye = nullptr, *TessParams = nullptr, *TessCull = nullptr;
 
-		void Bind(FxEffect* fx, const char* bark, const char* leaf, const char* impostor)
+		void Bind(FxEffect* fx, const char* bark, const char* leaf, const char* impostor, const char* barkTess = nullptr)
 		{
 			Fx = fx;
+			BarkTess = barkTess ? fx->GetTechniqueByName(barkTess) : nullptr;
+			TessViewProj = fx->GetVariableByName("gTessViewProj")->AsMatrix();
+			TessEye = fx->GetVariableByName("gTessEye")->AsVector();
+			TessParams = fx->GetVariableByName("gTessParams")->AsVector();
+			TessCull = fx->GetVariableByName("gTessCull")->AsVector();
 			Bark = fx->GetTechniqueByName(bark);
 			Leaf = fx->GetTechniqueByName(leaf);
 			Impostor = fx->GetTechniqueByName(impostor);
@@ -190,6 +214,12 @@ namespace
 			PhotoTint = fx->GetVariableByName("gTreePhotoTint")->AsVector();
 			PhotoColor = fx->GetVariableByName("gTreePhotoColor")->AsShaderResource();
 			PhotoNormal = fx->GetVariableByName("gTreePhotoNormal")->AsShaderResource();
+			Skin = fx->GetVariableByName("gTreeSkin")->AsVector();
+			Proc = fx->GetVariableByName("gTreeProc")->AsVector();
+			BonePose = fx->GetVariableByName("gTreeBonePose")->AsShaderResource();
+			Crown = fx->GetVariableByName("gTreeCrown")->AsShaderResource();
+			CrownMin = fx->GetVariableByName("gTreeCrownMin")->AsVector();
+			CrownDims = fx->GetVariableByName("gTreeCrownDims")->AsVector();
 		}
 		bool Valid() const { return Bark && Bark->IsValid() && Leaf && Leaf->IsValid() && Impostor && Impostor->IsValid(); }
 	};
@@ -202,9 +232,9 @@ namespace
 		if (!bound)
 		{
 			bound = true;
-			vars[kMain].Bind(Effects::InstancedBasicFX->GetFX(), "TreeBarkTech", "TreeLeafTech", "TreeImpostorTech");
+			vars[kMain].Bind(Effects::InstancedBasicFX->GetFX(), "TreeBarkTech", "TreeLeafTech", "TreeImpostorTech", "TreeBarkTessTech");
 			vars[kShadow].Bind(Effects::BuildShadowMapFX->GetFX(), "TreeShadowBarkTech", "TreeShadowLeafTech", "TreeShadowImpostorTech");
-			vars[kNormalDepth].Bind(Effects::SsaoNormalDepthFX->GetFX(), "TreeNormalDepthBarkTech", "TreeNormalDepthLeafTech", "TreeNormalDepthImpostorTech");
+			vars[kNormalDepth].Bind(Effects::SsaoNormalDepthFX->GetFX(), "TreeNormalDepthBarkTech", "TreeNormalDepthLeafTech", "TreeNormalDepthImpostorTech", "TreeNormalDepthBarkTessTech");
 			if (!vars[kMain].Valid() || !vars[kShadow].Valid() || !vars[kNormalDepth].Valid())
 				EditorLog::Write("Tree", "tree techniques missing (main %d, shadow %d, normalDepth %d)", vars[kMain].Valid(), vars[kShadow].Valid(), vars[kNormalDepth].Valid());
 		}
@@ -396,9 +426,329 @@ namespace
 		SetSrv(v.PhotoNormal, p->Normal.Get());
 	}
 
-	void SetLook(TreeVars& v, const TreeDesc& d, const Impostor* imp, float windScale)
+	// ================================================================ 본 바람 (Skeletal — 차세대 식생 규격, 70. TreeWind.fx)
+	//  나무 모양 (LOD0 메시 키) 마다 한 묶음: 본 바인드 값 (gBoneRest) + 칸 (나무 한 그루) × 본의 상태 · 자세 (GPU 버퍼).
+	//  칸 0 = 지형 · PCG · 칸이 모자란 나무가 같이 쓰는 칸, Tree 컴포넌트는 1 ~ kSkelSlots - 1 (Unreal Dynamic Wind 의 Max Active Instances 처럼)
+	constexpr int kSkelSlots = 32;
+	float Hash2(float x, float z);
+
+	// 임포스터 (구운 8 방향 사진) 를 쓰는 종인가: 텍스처 없는 Skeletal 은 쓰지 않는다 (먼 표현은 다음 단계 — 굽지 않으니 텍스처 VRAM 0)
+	bool HasImpostor(const TreeDesc& d) { return !d.Params.Skeletal && d.BillboardDistance < d.CullDistance; }
+	struct SkelGroup
 	{
-		SetPhotoBark(v, d);
+		int BoneCount = 0;
+		ComPtr<GfxBuffer> Rest, State, Pose, SlotWind;
+		ComPtr<GfxShaderResourceView> RestSrv, PoseSrv, SlotWindSrv;
+		ComPtr<GfxUnorderedAccessView> StateUav, PoseUav;
+		// 수관 빛 부피 (LOD0 격자 — ByteAddressBuffer, 칸마다 8 바이트)
+		ComPtr<GfxBuffer> Crown;
+		ComPtr<GfxShaderResourceView> CrownSrv;
+		ComPtr<GfxUnorderedAccessView> CrownUav;
+		XMFLOAT4 CrownMin = { 0, 0, 0, 0 }, CrownDims = { 0, 0, 0, 0 };
+		std::unordered_map<const void*, int> Slots;   // Tree 컴포넌트 → 칸 (주소는 열쇠로만 — 따라가지 않는다)
+		XMFLOAT4X4 SlotWorld[kSkelSlots];
+		uint32_t SlotSeen[kSkelSlots] = {};
+		const TreeDesc* Desc = nullptr;               // 이번 프레임의 바람 값 (같은 모양의 마지막 종)
+		uint32_t LastFrame = 0;
+		bool Simulated = false;
+		bool Failed = false;
+	};
+	std::map<std::string, SkelGroup> s_Skel;
+	uint32_t s_SkelFrame = ~0u;
+	float s_SkelTime = -1.0f;
+	float s_SkelMs = 0.0f;   // 마지막 시뮬레이션 CPU 기록 시간 (ms, 진단)
+
+	GfxDevice* SkelDevice() { return Application::GetI()->GetDevice(); }
+
+	// GPU 가 쓰는 raw 버퍼 (RWByteAddressBuffer — 엔진의 다른 compute 와 같은 꼴, GL · Vulkan · DX12 로 옮겨진다)
+	bool MakeRawBuffer(UINT bytes, const void* init, bool srv, ComPtr<GfxBuffer>& buf, ComPtr<GfxUnorderedAccessView>& uav, ComPtr<GfxShaderResourceView>* srvOut)
+	{
+		D3D11_BUFFER_DESC d = {};
+		d.ByteWidth = (std::max)((bytes + 15u) & ~15u, 16u);
+		d.Usage = D3D11_USAGE_DEFAULT;
+		d.BindFlags = D3D11_BIND_UNORDERED_ACCESS | (srv ? D3D11_BIND_SHADER_RESOURCE : 0);
+		d.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
+		std::vector<uint8_t> zero;
+		if (!init)
+		{
+			zero.assign(d.ByteWidth, 0);
+			init = zero.data();
+		}
+		D3D11_SUBRESOURCE_DATA sd = { init, 0, 0 };
+		if (FAILED(SkelDevice()->CreateBuffer(&d, &sd, buf.GetAddressOf())))
+			return false;
+		D3D11_UNORDERED_ACCESS_VIEW_DESC u = {};
+		u.Format = DXGI_FORMAT_R32_TYPELESS;
+		u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+		u.Buffer.NumElements = d.ByteWidth / 4;
+		u.Buffer.Flags = D3D11_BUFFER_UAV_FLAG_RAW;
+		if (FAILED(SkelDevice()->CreateUnorderedAccessView(buf.Get(), &u, uav.GetAddressOf())))
+			return false;
+		if (srvOut)
+		{
+			D3D11_SHADER_RESOURCE_VIEW_DESC s = {};
+			s.Format = DXGI_FORMAT_R32_TYPELESS;
+			s.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
+			s.BufferEx.NumElements = d.ByteWidth / 4;
+			s.BufferEx.Flags = D3D11_BUFFEREX_SRV_FLAG_RAW;
+			if (FAILED(SkelDevice()->CreateShaderResourceView(buf.Get(), &s, srvOut->GetAddressOf())))
+				return false;
+		}
+		return true;
+	}
+
+	// float4 구조 버퍼 (StructuredBuffer<float4>): 바인드 값 (고정) · 칸 바람 (프레임마다 CPU 가 쓴다)
+	bool MakeFloat4Buffer(UINT count, const void* init, bool dynamic, ComPtr<GfxBuffer>& buf, ComPtr<GfxShaderResourceView>& srv)
+	{
+		D3D11_BUFFER_DESC d = {};
+		d.ByteWidth = (std::max)(count, 1u) * 16u;
+		d.Usage = dynamic ? D3D11_USAGE_DYNAMIC : D3D11_USAGE_IMMUTABLE;
+		d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+		d.CPUAccessFlags = dynamic ? D3D11_CPU_ACCESS_WRITE : 0;
+		d.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+		d.StructureByteStride = 16;
+		D3D11_SUBRESOURCE_DATA sd = { init, 0, 0 };
+		if (FAILED(SkelDevice()->CreateBuffer(&d, init ? &sd : nullptr, buf.GetAddressOf())))
+			return false;
+		D3D11_SHADER_RESOURCE_VIEW_DESC s = {};
+		s.Format = DXGI_FORMAT_UNKNOWN;
+		s.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+		s.Buffer.NumElements = (std::max)(count, 1u);
+		return SUCCEEDED(SkelDevice()->CreateShaderResourceView(buf.Get(), &s, srv.GetAddressOf()));
+	}
+
+	// 종 (모양) 하나의 묶음 — 처음 쓰일 때 LOD0 의 본으로 버퍼를 만든다. 본 감쇠비: 줄기 · 가지 · 잔가지 순으로 크게 (잎이 공기를 붙잡는다)
+	SkelGroup* SkelGroupFor(const TreeDesc& desc)
+	{
+		if (!desc.Params.Skeletal)
+			return nullptr;
+		std::string key;
+		MakeMeshKey(desc, 0, key);
+		SkelGroup& g = s_Skel[key];
+		if (g.Failed)
+			return nullptr;
+		if (g.BoneCount == 0)
+		{
+			auto mesh = GetMesh(desc, 0);
+			if (!mesh || mesh->Bones.empty())
+			{
+				g.Failed = true;
+				return nullptr;
+			}
+			const int n = (int)mesh->Bones.size();
+			static const float kDamping[4] = { 0.08f, 0.12f, 0.15f, 0.2f };
+			std::vector<XMFLOAT4> rest((size_t)n * 4);
+			for (int i = 0; i < n; ++i)
+			{
+				const TreeBone& b = mesh->Bones[i];
+				const XMFLOAT3 cop(b.CenterOfPressure.x - b.Joint.x, b.CenterOfPressure.y - b.Joint.y, b.CenterOfPressure.z - b.Joint.z);
+				const float dx = b.CenterOfMass.x - b.Joint.x, dy = b.CenterOfMass.y - b.Joint.y, dz = b.CenterOfMass.z - b.Joint.z;
+				const float inertia = (std::max)(b.Mass * (dx * dx + dy * dy + dz * dz), 1e-5f);   // 관절 둘레 (매단 질량을 질량 중심에 모은 근사)
+				rest[i * 4 + 0] = XMFLOAT4(b.Joint.x, b.Joint.y, b.Joint.z, (float)b.Parent);
+				rest[i * 4 + 1] = XMFLOAT4(b.Dir.x, b.Dir.y, b.Dir.z, b.MaxBend);
+				rest[i * 4 + 2] = XMFLOAT4(cop.x, cop.y, cop.z, inertia);
+				rest[i * 4 + 3] = XMFLOAT4(b.DragArea, b.Frequency, kDamping[std::clamp(b.Level, 0, 3)], b.Radius);
+			}
+			// 자세는 처음에 단위 행렬 (바인드) — 시뮬레이션 전에 그려도 제자리
+			std::vector<XMFLOAT4> pose((size_t)kSkelSlots * n * 3);
+			for (size_t i = 0; i < (size_t)kSkelSlots * n; ++i)
+			{
+				pose[i * 3 + 0] = XMFLOAT4(1, 0, 0, 0);
+				pose[i * 3 + 1] = XMFLOAT4(0, 1, 0, 0);
+				pose[i * 3 + 2] = XMFLOAT4(0, 0, 1, 0);
+			}
+			const bool ok = MakeFloat4Buffer((UINT)rest.size(), rest.data(), false, g.Rest, g.RestSrv)
+				&& MakeRawBuffer((UINT)(kSkelSlots * n * 32), nullptr, false, g.State, g.StateUav, nullptr)
+				&& MakeRawBuffer((UINT)(pose.size() * 16), pose.data(), true, g.Pose, g.PoseUav, &g.PoseSrv)
+				&& MakeFloat4Buffer(kSkelSlots * 2, nullptr, true, g.SlotWind, g.SlotWindSrv);
+			if (!ok)
+			{
+				EditorLog::Write("Tree", "skeletal wind buffers failed (%d bones)", n);
+				g.Failed = true;
+				return nullptr;
+			}
+			for (int s = 0; s < kSkelSlots; ++s)
+				XMStoreFloat4x4(&g.SlotWorld[s], XMMatrixIdentity());
+			g.BoneCount = n;
+			// 수관 빛 부피: 못 만들면 없이 (예전 구 AO 없이 그대로 밝게 — 그리기는 된다)
+			if (!mesh->Crown.empty() && MakeRawBuffer((UINT)(mesh->Crown.size() * 2), mesh->Crown.data(), true, g.Crown, g.CrownUav, &g.CrownSrv))
+			{
+				g.CrownMin = mesh->CrownMin;
+				g.CrownDims = mesh->CrownDims;
+				g.CrownDims.w = 1.0f;   // 다중 산란 세기
+				EditorLog::Write("Tree", "crown light volume: %d x %d x %d cells, %.2f m, leaves see %.0f%% of the sky above, %.0f%% mean transmittance", (int)g.CrownDims.x, (int)g.CrownDims.y, (int)g.CrownDims.z,
+					1.0f / g.CrownMin.w, mesh->CrownLeafStats.x * 100.0f, mesh->CrownLeafStats.y * 100.0f);
+			}
+			float mass = 0.0f, drag = 0.0f;
+			if (n > 0)
+			{
+				mass = mesh->Bones[0].Mass;
+				drag = mesh->Bones[0].DragArea;
+			}
+			EditorLog::Write("Tree", "skeletal wind group: %d bones, tree %.0f kg, drag area %.1f m2, trunk %.2f Hz", n, mass, drag, n > 0 ? mesh->Bones[0].Frequency : 0.0f);
+		}
+		g.Desc = &desc;
+		g.LastFrame = SceneCulling::FrameIndex();
+		return &g;
+	}
+
+	// 칸: Tree 컴포넌트마다 1 ~ (owner 없음 · 칸이 모자람 = 0, 같이 쓴다). 칸의 월드 = 바람을 물체 공간으로 돌릴 때 · 돌풍 위치
+	int SkelSlot(SkelGroup& g, const void* owner, const XMFLOAT4X4& world)
+	{
+		int slot = 0;
+		if (owner)
+		{
+			auto it = g.Slots.find(owner);
+			if (it != g.Slots.end())
+				slot = it->second;
+			else if ((int)g.Slots.size() < kSkelSlots - 1)
+			{
+				bool used[kSkelSlots] = {};
+				for (const auto& kv : g.Slots)
+					used[kv.second] = true;
+				for (int s = 1; s < kSkelSlots; ++s)
+					if (!used[s])
+					{
+						slot = s;
+						break;
+					}
+				if (slot > 0)
+					g.Slots[owner] = slot;
+			}
+		}
+		const uint32_t frame = SceneCulling::FrameIndex();
+		if (slot > 0 || g.SlotSeen[0] != frame)   // 칸 0 은 그 프레임의 첫 나무 자리로
+			g.SlotWorld[slot] = world;
+		g.SlotSeen[slot] = frame;
+		return slot;
+	}
+
+	// 프레임마다 한 번 (첫 DrawAll 의 나무 목록 뒤): 쓰인 묶음마다 칸 바람을 올리고 SimulateCS → PoseCS
+	void SimulateSkeletal(GfxContext* dc)
+	{
+		const uint32_t frame = SceneCulling::FrameIndex();
+		if (frame == s_SkelFrame)
+			return;
+		s_SkelFrame = frame;
+		const float dt = s_SkelTime < 0.0f ? 1.0f / 60.0f : std::clamp(s_Time - s_SkelTime, 0.0f, 1.0f / 30.0f);
+		s_SkelTime = s_Time;
+		if (s_Skel.empty())
+			return;
+		static ComPtr<FxEffect> s_Fx;
+		static bool s_FxFailed = false;
+		if (!s_Fx && !s_FxFailed)
+		{
+			std::string error;
+			s_Fx = FxEffect::Load(L"../Shaders/70. TreeWind.fx", error);
+			if (!s_Fx)
+			{
+				s_FxFailed = true;
+				EditorLog::Write("Tree", "70. TreeWind.fx failed to load: %s", error.c_str());
+			}
+		}
+		if (!s_Fx)
+			return;
+		FxTechnique* simTech = s_Fx->GetTechniqueByName("TreeWindSimulateTech");
+		FxTechnique* poseTech = s_Fx->GetTechniqueByName("TreeWindPoseTech");
+		if (!simTech || !simTech->IsValid() || !poseTech || !poseTech->IsValid())
+			return;
+		auto var = [](const char* name) { FxVar* v = s_Fx->GetVariableByName(name); return v && v->IsValid() ? v : nullptr; };
+		FxVar *vRest = var("gBoneRest"), *vSlot = var("gSlotWind"), *vState = var("gBoneState"), *vPose = var("gBonePose");
+		FxVar *vCount = var("gBoneCount"), *vSlots = var("gSlotCount"), *vDt = var("gDt"), *vTime = var("gTime"), *vTune = var("gWindTune");
+		const auto t0 = std::chrono::steady_clock::now();
+		PROFILE_GPU("Trees.Wind");
+		// 지난 프레임 그리기가 자세 버퍼를 정점 셰이더 입력 (SRV) 으로 묶어 둔 채일 수 있다 — UAV 로 쓰기 전에 푼다 (다음 그리기가 효과 Apply 로 다시 묶는다)
+		{
+			GfxShaderResourceView* none[32] = {};
+			dc->VSSetShaderResources(0, 32, none);
+		}
+		const float weather = (std::max)(0.0f, WeatherState::Get().WindStrength);
+		for (auto& [key, g] : s_Skel)
+		{
+			if (g.BoneCount == 0 || !g.Desc || frame - g.LastFrame > 1u)
+				continue;
+			// 300 프레임 안 보인 칸은 놓는다 (지운 Tree 컴포넌트)
+			for (auto it = g.Slots.begin(); it != g.Slots.end();)
+				it = frame - g.SlotSeen[it->second] > 300u ? g.Slots.erase(it) : std::next(it);
+			int slotCount = 1;
+			for (const auto& kv : g.Slots)
+				slotCount = (std::max)(slotCount, kv.second + 1);
+			// 칸 바람: 월드 바람 (방향 · 풍속 × 날씨 돌풍 배율) 을 칸의 물체 공간으로 (회전만)
+			const TreeDesc& d = *g.Desc;
+			const float yaw = XMConvertToRadians(d.WindDirection);
+			const XMVECTOR windW = XMVectorScale(XMVectorSet(sinf(yaw), 0.0f, cosf(yaw), 0.0f), (std::max)(0.0f, d.WindSpeed) * weather);
+			D3D11_MAPPED_SUBRESOURCE mapped;
+			if (FAILED(dc->Map(g.SlotWind.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+				continue;
+			XMFLOAT4* out = static_cast<XMFLOAT4*>(mapped.pData);
+			for (int s = 0; s < kSkelSlots; ++s)
+			{
+				const XMMATRIX w = XMLoadFloat4x4(&g.SlotWorld[s]);
+				XMMATRIX rot = w;
+				rot.r[0] = XMVector3Normalize(w.r[0]);
+				rot.r[1] = XMVector3Normalize(w.r[1]);
+				rot.r[2] = XMVector3Normalize(w.r[2]);
+				rot.r[3] = XMVectorSet(0, 0, 0, 1);
+				XMFLOAT3 local;
+				XMStoreFloat3(&local, XMVector3TransformNormal(windW, XMMatrixTranspose(rot)));
+				const XMFLOAT4X4& m = g.SlotWorld[s];
+				out[s * 2 + 0] = XMFLOAT4(local.x, local.y, local.z, Hash2(m._41, m._43) * 6.2831853f);
+				out[s * 2 + 1] = XMFLOAT4(m._41, m._43, 0.0f, 0.0f);
+			}
+			dc->Unmap(g.SlotWind.Get(), 0);
+
+			const uint32_t boneCount = (uint32_t)g.BoneCount, slots = (uint32_t)slotCount;
+			if (vCount) vCount->SetRawValue(&boneCount, 0, 4);
+			if (vSlots) vSlots->SetRawValue(&slots, 0, 4);
+			if (vDt) vDt->SetRawValue(&dt, 0, 4);
+			if (vTime) vTime->SetRawValue(&s_Time, 0, 4);
+			const XMFLOAT4 tune((std::max)(0.0f, d.WindResponse), (std::max)(0.05f, d.Stiffness), std::clamp(d.Gust, 0.0f, 1.0f), 1.0f);
+			if (vTune) vTune->SetFloatVector(&tune.x);
+			const UINT groups = (boneCount * slots + 63u) / 64u;
+			auto run = [&](FxTechnique* tech, bool pose) {
+				if (vRest) vRest->SetResource(g.RestSrv.Get());
+				if (vSlot) vSlot->SetResource(g.SlotWindSrv.Get());
+				if (vState) vState->SetUnorderedAccessView(g.StateUav.Get());
+				if (vPose) vPose->SetUnorderedAccessView(pose ? g.PoseUav.Get() : nullptr);
+				tech->GetPassByIndex(0)->Apply(0, dc);
+				dc->Dispatch(groups, 1, 1);
+				if (vRest) vRest->SetResource(nullptr);
+				if (vSlot) vSlot->SetResource(nullptr);
+				if (vState) vState->SetUnorderedAccessView(nullptr);
+				if (vPose) vPose->SetUnorderedAccessView(nullptr);
+				GfxShaderResourceView* ns[4] = {};
+				GfxUnorderedAccessView* nu[4] = {};
+				dc->CSSetShaderResources(0, 4, ns);
+				dc->CSSetUnorderedAccessViews(0, 4, nu, nullptr);
+			};
+			run(simTech, false);
+			run(poseTech, true);
+			g.Simulated = true;
+		}
+		s_SkelMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+	}
+
+	// posed = false: 바인드 자세 (임포스터 굽기 — 바람 0)
+	void SetLook(TreeVars& v, const TreeDesc& d, const Impostor* imp, float windScale, bool posed = true)
+	{
+		// Skeletal (차세대 규격): 수피 · 잎이 식 — 사진 · 구운 텍스처를 만들지도 묶지도 않는다 (텍스처 VRAM 0)
+		const bool skel = d.Params.Skeletal;
+		SkelGroup* sg = skel ? SkelGroupFor(d) : nullptr;
+		// x 식, y 수피 꼴 (TreeDesc::ProcBark), z 잎 꼴 (TreeParams::ProcLeaf), w 소나무 주황 껍질이 시작하는 높이 (m — 줄기의 45 %)
+		SetVec(v.Proc, XMFLOAT4(skel ? 1.0f : 0.0f, (float)(int)d.BarkStyle, (float)(int)d.Params.LeafStyle, d.Params.Height * 0.45f));
+		// y > 0 이면 정점 Wind 가 본 번호 — 묶음을 못 만들었어도 바인드 자세로 (예전 바람 식에 본 번호가 들어가지 않게)
+		SetVec(v.Skin, XMFLOAT4(sg && sg->Simulated && posed ? 1.0f : 0.0f, skel ? (float)(std::max)(1, sg ? sg->BoneCount : 1) : 0.0f,
+			d.LeafFlutter, posed ? (std::max)(0.0f, d.WindSpeed * windScale) : 0.0f));
+		SetSrv(v.BonePose, sg && sg->Simulated ? sg->PoseSrv.Get() : nullptr);
+		// 수관 빛 부피 (w = 0 이면 셰이더가 읽지 않는다)
+		const bool crown = sg && sg->CrownSrv && d.CrownLight > 0.0f;
+		SetVec(v.CrownMin, crown ? sg->CrownMin : XMFLOAT4(0, 0, 0, 0));
+		SetVec(v.CrownDims, crown ? XMFLOAT4(sg->CrownDims.x, sg->CrownDims.y, sg->CrownDims.z, d.CrownLight) : XMFLOAT4(1, 1, 1, 0));
+		SetSrv(v.Crown, crown ? sg->CrownSrv.Get() : nullptr);
+		if (skel)
+			SetVec(v.Photo, XMFLOAT4(0, 0, 0, 0));
+		else
+			SetPhotoBark(v, d);
 		const float yaw = XMConvertToRadians(d.WindDirection);
 		const float strength = std::clamp(d.WindStrength, 0.0f, 2.0f) * windScale;
 		const float h = (std::max)(d.Params.Height, 0.1f);
@@ -410,12 +760,12 @@ namespace
 		SetVec(v.LeafColor, XMFLOAT4(d.LeafColor.x, d.LeafColor.y, d.LeafColor.z, d.LeafVariation));
 		SetVec(v.LeafColor2, XMFLOAT4(d.LeafColor2.x, d.LeafColor2.y, d.LeafColor2.z, (float)(int)d.Params.Leaf));
 		SetVec(v.LeafParams, XMFLOAT4(d.LeafTransmission, d.LeafSmoothness, (float)std::clamp(d.Params.LeavesPerCard, 1, 16), d.LeafLength));
-		SetSrv(v.LeafTex, TreeTextures::Leaf((int)d.Params.Leaf, d.Params.LeavesPerCard, d.LeafLength, d.Params.FlowerPetals));
+		SetSrv(v.LeafTex, skel ? nullptr : TreeTextures::Leaf((int)d.Params.Leaf, d.Params.LeavesPerCard, d.LeafLength, d.Params.FlowerPetals));
 		SetVec(v.FlowerColor, XMFLOAT4(d.FlowerColor.x, d.FlowerColor.y, d.FlowerColor.z, d.Params.FlowerPetals > 0 ? 1.0f : 0.0f));
 		SetVec(v.FlowerCenter, d.FlowerCenter);
 		SetVec(v.BarkPattern, XMFLOAT4((float)(int)d.Pattern, (std::max)(d.PatternSpacing, 0.01f), d.PatternDepth, 0.0f));
-		SetVec(v.BarkPatternColor, d.PatternColor);
-		SetSrv(v.BarkTex, TreeTextures::Bark());
+		SetVec(v.BarkPatternColor, skel ? d.BarkAccent : d.PatternColor);   // Skeletal: 수피 무늬 색 (자작 껍질눈 · 소나무 주황)
+		SetSrv(v.BarkTex, skel ? nullptr : TreeTextures::Bark());
 		if (imp)
 		{
 			SetVec(v.ImpostorParams, XMFLOAT4((float)kFrames, imp->FrameSize, imp->CenterY, 0.35f));
@@ -491,7 +841,7 @@ namespace
 		const float size = (std::max)(radius * 2.0f, mx.y - mn.y) * 1.06f;
 		const float cy = (mn.y + mx.y) * 0.5f;
 
-		SetLook(v, desc, nullptr, 0.0f);   // 바람 0
+		SetLook(v, desc, nullptr, 0.0f, false);   // 바람 0 (Skeletal 은 바인드 자세)
 		std::vector<InstanceData> one(1);
 		XMStoreFloat4x4(&one[0].World, XMMatrixIdentity());
 		one[0].Extra = XMFLOAT4(0.5f, 0.0f, 0.0f, 0.0f);
@@ -649,7 +999,7 @@ namespace
 	bool LodRangeOf(const TreeDesc& d, int lod, bool discrete, XMFLOAT4& out)
 	{
 		const float l1 = d.LodDistance, l2 = d.BillboardDistance, lc = d.CullDistance;
-		const bool imp = l2 < lc;
+		const bool imp = HasImpostor(d);
 		const float b1 = l1 * 0.1f, b2 = l2 * 0.1f, bc = lc * 0.05f;
 		if (discrete)
 		{
@@ -709,7 +1059,8 @@ namespace
 	// 메시 데이터 (LOD 0 · 1) 를 백그라운드 잡에서 — 이미 있거나 만드는 중이면 건너뛴다
 	void PrewarmMeshAsync(const TreeDesc& desc)
 	{
-		TreeTextures::PrewarmLeafAsync((int)desc.Params.Leaf, desc.Params.LeavesPerCard, desc.LeafLength, desc.Params.FlowerPetals);   // 잎 아틀라스도 (첫 그리기에 구웠다)
+		if (!desc.Params.Skeletal)   // 잎 아틀라스도 (첫 그리기에 구웠다) — 텍스처 없는 종은 없다
+			TreeTextures::PrewarmLeafAsync((int)desc.Params.Leaf, desc.Params.LeavesPerCard, desc.LeafLength, desc.Params.FlowerPetals);
 		for (int lod = 0; lod < 2; ++lod)
 		{
 			std::string key;
@@ -801,6 +1152,11 @@ namespace TreeRenderer
 		for (const auto& [key, imp] : s_Impostors)
 			if (imp.Albedo)
 				gpu.push_back({ "Impostor " + std::to_string(key % 100000), MemoryStats::ViewBytes(imp.Albedo.Get()) + MemoryStats::ViewBytes(imp.Normal.Get()) });
+		for (const auto& [key, g] : s_Skel)
+			if (g.BoneCount > 0)
+				gpu.push_back({ "Tree wind bones " + std::to_string(std::hash<std::string>()(key) % 100000) + " (" + std::to_string(g.BoneCount) + " bones)",
+					MemoryStats::ResourceBytes(g.Rest.Get()) + MemoryStats::ResourceBytes(g.State.Get()) + MemoryStats::ResourceBytes(g.Pose.Get()) + MemoryStats::ResourceBytes(g.SlotWind.Get())
+						+ MemoryStats::ResourceBytes(g.Crown.Get()) });
 		TreeTextures::CollectMemory(gpu);
 	}
 
@@ -822,6 +1178,10 @@ namespace TreeRenderer
 		PROFILE_SCOPE("Trees.PrewarmGpu");
 		GetMesh(desc, 0);   // 잡이 만든 메시를 GPU 로 (없으면 여기서 만든다)
 		GetMesh(desc, 1);
+		if (desc.Params.Skeletal)   // 텍스처 없는 종: 잎 · 수피 텍스처를 만들지 않는다, 임포스터는 범위가 있을 때만
+		{
+			return;
+		}
 		TreeTextures::Leaf((int)desc.Params.Leaf, desc.Params.LeavesPerCard, desc.LeafLength, desc.Params.FlowerPetals);
 		TreeTextures::Bark();
 		GetImpostor(desc, true);   // 먼 나무 사진 (굽기 — 렌더 타깃 · 상태를 되돌린다)
@@ -1007,7 +1367,12 @@ namespace TreeRenderer
 				XMFLOAT4X4 world;
 				XMStoreFloat4x4(&world, tree->GetGameObject()->GetTransform()->GetWorldMatrix());
 				s_RecordLayer = 1u << (tree->GetGameObject()->GetLayerIndex() & 31);
-				record(prepare(tree->Desc), world, 0.5f, Hash2(world._41, world._43));
+				// Skeletal: 인스턴스 Extra.y = 시뮬레이션 칸 (나무마다 제 바람 — 바람 위상 대신)
+				float phase = Hash2(world._41, world._43);
+				if (tree->Desc.Params.Skeletal)
+					if (SkelGroup* g = SkelGroupFor(tree->Desc))
+						phase = (float)SkelSlot(*g, tree, world);
+				record(prepare(tree->Desc), world, 0.5f, phase);
 			}
 			// 지형에 칠한 나무
 			for (Terrain* terrain : Terrain::GetActiveTerrains())
@@ -1027,7 +1392,11 @@ namespace TreeRenderer
 					const TerrainTreeInstance& t = data->TreeInstances[i];
 					if (t.Prototype < 0 || t.Prototype >= (int)protos.size())
 						continue;
-					record(protos[t.Prototype], cache.Worlds[i], t.Tint, Hash2(t.X * 97.0f, t.Z * 131.0f));
+					float phase = Hash2(t.X * 97.0f, t.Z * 131.0f);
+					if (protos[t.Prototype].Desc && protos[t.Prototype].Desc->Params.Skeletal)   // 지형 나무는 칸 0 을 같이 쓴다
+						if (SkelGroup* g = SkelGroupFor(*protos[t.Prototype].Desc))
+							phase = (float)SkelSlot(*g, nullptr, cache.Worlds[i]);
+					record(protos[t.Prototype], cache.Worlds[i], t.Tint, phase);
 				}
 			}
 			// 바깥 나무 (PCG 바이옴 식생)
@@ -1040,10 +1409,11 @@ namespace TreeRenderer
 					const Proto proto = prepare(desc);
 					if (!proto.B)
 						return;
+					SkelGroup* sg = desc.Params.Skeletal ? SkelGroupFor(desc) : nullptr;
 					for (size_t i = 0; i < count; ++i)
 					{
 						const float h = Hash2(worlds[i]._41, worlds[i]._43);
-						record(proto, worlds[i], h, Hash2(worlds[i]._43 * 1.7f, worlds[i]._41 * 0.9f));
+						record(proto, worlds[i], h, sg ? (float)SkelSlot(*sg, nullptr, worlds[i]) : Hash2(worlds[i]._43 * 1.7f, worlds[i]._41 * 0.9f));
 					}
 				});
 			}
@@ -1142,6 +1512,9 @@ namespace TreeRenderer
 			s_ListsSerial = ~0u;
 		}
 
+		// ---- Skeletal 나무의 본 바람 (프레임마다 한 번 — 그 프레임의 모든 패스 · 화면이 같은 자세를 쓴다: 깊이 사전 패스와 EQUAL)
+		SimulateSkeletal(Application::GetI()->GetDeviceContext());
+
 		// ---- 이번 패스: 절두체 → LOD (+ 섞기). 본 패스는 같은 화면의 깊이 패스 목록을 그대로 쓴다
 		const bool reuse = !shadow && s_ListsSerial == s_ViewSerial && s_ListsEditor == editor && s_ListsPass == lodPass;
 		if (reuse)
@@ -1177,13 +1550,15 @@ namespace TreeRenderer
 					b.Lists[lod].push_back(inst);
 					b.Spheres[lod].push_back(XMFLOAT4(r.Center.x, r.Center.y, r.Center.z, r.Radius * 1.1f));   // 바람에 흔들리는 만큼 넉넉히
 				};
-				const float l1 = desc.LodDistance, l2 = desc.BillboardDistance, lc = desc.CullDistance;
+				const float l1 = desc.LodDistance, lc = desc.CullDistance;
+				const float l2 = HasImpostor(desc) ? desc.BillboardDistance : lc;   // 임포스터 없는 종: LOD1 이 끝까지
 				const float b1 = l1 * 0.1f, b2 = l2 * 0.1f, bc2 = lc * 0.05f;
 				++stats.Trees;
 				if (shadow)
 				{
 					int lod = d < l1 ? 0 : (d < l2 ? 1 : 2);
-					if (shadowTexel > 0.0f && 2.0f * r.Radius / shadowTexel <= kShadowImpostorTexels)
+					// 임포스터가 없는 종 (Billboard ≥ Cull — 텍스처 없는 Skeletal) 은 먼 캐스케이드도 메시로
+					if (shadowTexel > 0.0f && 2.0f * r.Radius / shadowTexel <= kShadowImpostorTexels && HasImpostor(desc))
 						lod = 2;
 					emit(lod, 0.0f, 0.0f);
 					continue;
@@ -1218,7 +1593,7 @@ namespace TreeRenderer
 				const float dmin = NearDistance(camPos, c.Min, c.Max) / c.MaxScale;
 				const float dmax = FarDistance(camPos, c.Min, c.Max) / c.MinScale;
 				// 그림자: 캐스케이드 텍셀보다 작은 식물은 임포스터로 (CPU 경로와 같은 규칙)
-				const bool hasImp = desc.BillboardDistance < desc.CullDistance;
+				const bool hasImp = HasImpostor(desc);
 				const bool shadowImp = shadow && hasImp && shadowTexel > 0.0f && 2.0f * c.Radius * c.MaxScale / shadowTexel <= kShadowImpostorTexels;
 				for (int lod = 0; lod < 3; ++lod)
 				{
@@ -1245,7 +1620,7 @@ namespace TreeRenderer
 
 		// ---- 임포스터는 그리기 전에 굽는다 (굽기가 효과 변수를 바꾸므로)
 		for (auto& kv : s_Batches)
-			if (!kv.second.Lists[2].empty() || !kv.second.CellLists[2].empty())
+			if ((!kv.second.Lists[2].empty() || !kv.second.CellLists[2].empty()) && HasImpostor(*kv.second.Desc))
 				GetImpostor(*kv.second.Desc, true);
 
 		// ---- 패스 공통 값
@@ -1275,6 +1650,16 @@ namespace TreeRenderer
 			viewPos = XMFLOAT4(light.x, light.y, light.z, light.w > 0.5f ? 0.0f : 1.0f);
 		}
 		SetVec(v.ViewPos, viewPos);
+		// 수피 테셀레이션: 1 m 에서 변 3 mm 를 바란다 (멀수록 길게), 최대 32 나눔, 20 m 너머는 나누지 않는다, 화면 밖 패치는 버린다 (여유 5 cm = 골 깊이)
+		const bool barkTess = !shadow && v.BarkTess && v.BarkTess->IsValid();
+		if (barkTess)
+		{
+			if (v.TessViewProj && v.TessViewProj->IsValid())
+				v.TessViewProj->SetMatrix(reinterpret_cast<const float*>(&viewProj));
+			SetVec(v.TessEye, XMFLOAT4(camPos.x, camPos.y, camPos.z, 0.003f));
+			SetVec(v.TessParams, XMFLOAT4(0.0f, 0.0f, 32.0f, 20.0f));
+			SetVec(v.TessCull, XMFLOAT4(1.0f, 0.05f, 0.0f, 0.0f));
+		}
 
 		ComPtr<GfxDepthStencilState> prevDSS;
 		UINT prevRef = 0;
@@ -1433,8 +1818,16 @@ namespace TreeRenderer
 						if (mesh->BarkIndexCount > 0)
 						{
 							PROFILE_GPU(lod == 0 ? "LOD0 Bark" : "LOD1 Bark");
-							v.Bark->GetPassByIndex(0)->Apply(0, dc);
+							const bool tess = barkTess && lod == 0 && b.Desc->Params.Skeletal;
+							if (tess)
+								dc->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST);
+							(tess ? v.BarkTess : v.Bark)->GetPassByIndex(0)->Apply(0, dc);
 							OcclusionCulling::DrawList(dc, list, 0, 1);
+							if (tess)
+							{
+								dc->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+								dc->ClearTessellationShaders();   // 다음 그리기 (잎 · 하늘 · 후처리) 가 버려지지 않게
+							}
 							++stats.DrawCalls;
 						}
 						if (mesh->LeafIndexCount > 0)
@@ -1459,8 +1852,17 @@ namespace TreeRenderer
 				if (mesh->BarkIndexCount > 0)
 				{
 					PROFILE_GPU(lod == 0 ? "LOD0 Bark" : "LOD1 Bark");   // Profiler 창: 단계별 GPU 시간
-					v.Bark->GetPassByIndex(0)->Apply(0, dc);
+					// Skeletal 의 가까운 수피 (LOD0) 는 테셀레이션으로 골을 실제로 파낸다 (본 · 깊이 프리패스가 같은 조건)
+					const bool tess = barkTess && lod == 0 && b.Desc->Params.Skeletal;
+					if (tess)
+						dc->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST);
+					(tess ? v.BarkTess : v.Bark)->GetPassByIndex(0)->Apply(0, dc);
 					dc->DrawIndexedInstanced(mesh->BarkIndexCount, count, 0, 0, 0);
+					if (tess)
+					{
+						dc->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+						dc->ClearTessellationShaders();   // 다음 그리기 (잎 · 하늘 · 후처리) 가 버려지지 않게
+					}
 					++stats.DrawCalls;
 				}
 				if (mesh->LeafIndexCount > 0)
